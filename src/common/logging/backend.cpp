@@ -148,6 +148,46 @@ private:
 /**
  * Backend that writes to a file passed into the constructor
  */
+/**
+ * Game Vault: the log once more in a file Game Vault sends with a problem report. Flushed every 16 lines and on any
+ * warning, so a crash loses little (the main file flushes on errors only).
+ */
+class MirrorBackend final : public Backend {
+public:
+    explicit MirrorBackend(const std::string& filename)
+        : file{std::make_unique<FileUtil::IOFile>(filename, "w", _SH_DENYWR)} {}
+
+    void Write(const Entry& entry) override {
+        if (!enabled || !file->IsOpen()) {
+            return;
+        }
+        bytes_written += file->WriteString(FormatLogMessage(entry).append(1, '\n'));
+        if (bytes_written > 50 * 1024 * 1024) {
+            enabled = false;
+        }
+        if (entry.log_level >= Level::Warning || ++since_flush >= 16) {
+            since_flush = 0;
+            file->Flush();
+        }
+    }
+    void Flush() override {
+        file->Flush();
+    }
+    void Close() override {
+        file->Close();
+        enabled = false;
+    }
+    void EnableForStacktrace() override {
+        enabled = true;
+    }
+
+private:
+    std::unique_ptr<FileUtil::IOFile> file;
+    bool enabled = true;
+    std::size_t bytes_written = 0;
+    int since_flush = 0;
+};
+
 class FileBackend final : public Backend {
 public:
     explicit FileBackend(const std::string& filename) {
@@ -385,6 +425,9 @@ private:
 #endif
     Impl(const std::string& file_backend_filename, const Filter& filter_)
         : filter{filter_}, file_backend{file_backend_filename} {
+        if (!mirror_file.empty()) {
+            mirror_backend = std::make_unique<MirrorBackend>(mirror_file);
+        }
 #ifdef CITRA_LINUX_GCC_BACKTRACE
         int waker_pipefd[2];
         int done_printing_pipefd[2];
@@ -491,6 +534,9 @@ private:
         lambda(static_cast<Backend&>(debugger_backend));
         lambda(static_cast<Backend&>(color_console_backend));
         lambda(static_cast<Backend&>(file_backend));
+        if (mirror_backend) {
+            lambda(static_cast<Backend&>(*mirror_backend));
+        }
 #ifdef ANDROID
         lambda(static_cast<Backend&>(lc_backend));
 #endif // ANDROID
@@ -538,6 +584,12 @@ private:
     DebuggerBackend debugger_backend{};
     ColorConsoleBackend color_console_backend{};
     FileBackend file_backend;
+    std::unique_ptr<Backend> mirror_backend;
+
+public:
+    static inline std::string mirror_file;
+
+private:
 #ifdef ANDROID
     LogcatBackend lc_backend{};
 #endif
@@ -564,6 +616,10 @@ void LibRetroStart(retro_log_printf_t callback) {
     Impl::Start();
 }
 #endif
+
+void SetMirrorFile(std::string path) {
+    Impl::mirror_file = std::move(path);
+}
 
 void Initialize(std::string_view log_file) {
     Impl::Initialize(log_file.empty() ? LOG_FILE : log_file);

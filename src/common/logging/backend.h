@@ -16,6 +16,10 @@ namespace Common::Log {
 class Filter;
 
 /// Initializes the logging system. This should be the first thing called in main.
+/// Game Vault: a second copy of the log (written as it goes, flushed often), for a file other apps read. Set before
+/// Initialize; empty = none.
+void SetMirrorFile(std::string path);
+
 void Initialize(std::string_view log_file = "");
 #ifdef HAVE_LIBRETRO
 void LibRetroStart(retro_log_printf_t callback);

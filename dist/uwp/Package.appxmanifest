@@ -71,6 +71,16 @@
     </Application>
   </Applications>
 
+  <!-- Game Vault's shared folder (same publisher): the log goes to games\logs there, so Game Vault's problem reports
+       carry it like the other emulators' logs -->
+  <Extensions>
+    <Extension Category="windows.publisherCacheFolders">
+      <PublisherCacheFolders>
+        <Folder Name="games" />
+      </PublisherCacheFolders>
+    </Extension>
+  </Extensions>
+
   <Capabilities>
     <Capability Name="internetClient" />
     <Capability Name="internetClientServer" />

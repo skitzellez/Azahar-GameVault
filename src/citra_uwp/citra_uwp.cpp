@@ -25,6 +25,7 @@
 
 // Windows.Foundation must come first: it defines the EventHandler<T> template BackRequested uses.
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Storage.h>
 #include <winrt/Windows.System.h>
 #include <winrt/Windows.UI.Core.h>
 #include <winrt/Windows.UI.ViewManagement.h>
@@ -62,6 +63,7 @@
 #include "common/file_util.h"
 #include "common/logging/backend.h"
 #include "common/logging/log.h"
+#include "common/string_util.h"
 #include "common/param_package.h"
 #include "common/scope_exit.h"
 #include "common/settings.h"
@@ -702,6 +704,17 @@ int main(int argc, char** argv) {
 
     UWP::NormalizeDisplaySettings();
 
+    // Game Vault: the log also goes to Game Vault's shared folder (games\logs), which Game Vault's problem reports
+    // carry like the other emulators' logs (3DS logs were never in a report: they stayed in this app's own storage)
+    try {
+        const std::wstring shared = std::wstring(winrt::Windows::Storage::ApplicationData::Current()
+                                                     .GetPublisherCacheFolder(L"games")
+                                                     .Path()) +
+                                    L"\\logs";
+        CreateDirectoryW(shared.c_str(), nullptr);
+        Common::Log::SetMirrorFile(Common::UTF16ToUTF8(shared + L"\\3DS (Azahar).log"));
+    } catch (...) {
+    }
     Common::Log::Initialize();
     Common::Log::Start();
     runtime.logging_started = true;
