@@ -20,6 +20,7 @@
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Graphics.Display.Core.h>
 #include <winrt/Windows.UI.Core.h>
+#include <winrt/Windows.Storage.h>
 
 #include "citra_uwp/emu_window_uwp.h"
 #include "citra_uwp/keyboard_input.h"
@@ -414,6 +415,41 @@ void EmuWindow_UWP::PollEvents() {
 }
 
 void EmuWindow_UWP::PollEvents(ImGuiManager* imgui) {
+    // Game Vault 12-07 (bizzle6791 10-28: one combo back to Game Vault in every emulator): Menu + LB + RB held for
+    // 2 s, without View, is the menu's Exit (then the link back to Game Vault). Test hook: gv_leave.txt in LocalState.
+    {
+        using Clock = std::chrono::steady_clock;
+        static Clock::time_point since{}, file_poll{};
+        const auto now = Clock::now();
+        bool held = false;
+        if (SDL_GameController* pad = FindCursorGamepad(); pad != nullptr) {
+            held = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START) &&
+                   SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_LEFTSHOULDER) &&
+                   SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) &&
+                   !SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK);
+        }
+        bool leave = false;
+        if (!held)
+            since = {};
+        else if (since == Clock::time_point{})
+            since = now;
+        else if (now - since >= std::chrono::seconds(2))
+            leave = true;
+        if (now - file_poll >= std::chrono::seconds(1)) {
+            file_poll = now;
+            try {
+                const std::wstring f = std::wstring(winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path()) + L"\\gv_leave.txt";
+                if (DeleteFileW(f.c_str()))
+                    leave = true;
+            } catch (...) {
+            }
+        }
+        if (leave) {
+            since = {};
+            LOG_INFO(Frontend, "Game Vault: Menu + LB + RB held, back to Game Vault");
+            RequestQuit();
+        }
+    }
     KeyboardInput::BeginKeyPresses();
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
