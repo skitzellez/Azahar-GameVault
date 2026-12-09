@@ -95,6 +95,8 @@
 // Defined in src/uwp/compat/uwp_jit_memory.cpp, which must not include any Windows headers.
 extern "C" int citra_uwp_JitMemorySupported(void);
 
+
+void GvRunState(const char* state); // gv_top.cpp: how the last run ended
 namespace {
 
 /// Game Vault: what the simple pause screen asks the main loop to do.
@@ -650,6 +652,7 @@ struct RuntimeLifetime {
             Common::Log::Stop();
         }
         SDL_Quit();
+        GvRunState("closed");
     }
 };
 

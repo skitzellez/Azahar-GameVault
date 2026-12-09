@@ -35,6 +35,8 @@
 #include "input_common/main.h"
 #include "input_common/udp/udp.h"
 
+
+void GvRunState(const char* state); // gv_top.cpp: how the last run ended
 namespace UWP {
 
 struct EmuWindow_UWP::DisplayModeWatcher {
@@ -508,10 +510,12 @@ void EmuWindow_UWP::PollEvents(ImGuiManager* imgui) {
             LOG_INFO(Frontend, "Entering background");
             entered_background = true;
             UWP::SaveConfig();
+            GvRunState("suspended");
             break;
         case SDL_APP_DIDENTERFOREGROUND:
             LOG_INFO(Frontend, "Returning to foreground");
             entered_foreground = true;
+            GvRunState("running");
             RefreshHostSurfaceSize(true);
             layout_update_requested.store(true, std::memory_order_release);
             break;

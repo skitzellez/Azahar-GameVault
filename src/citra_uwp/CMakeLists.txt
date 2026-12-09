@@ -10,6 +10,8 @@ add_executable(citra_uwp WIN32
     emulation_thread.h
     emu_window_uwp.cpp
     emu_window_uwp.h
+    gv_top.cpp
+    gv_module_throw.cpp
     keyboard_input.cpp
     keyboard_input.h
     live_camera.cpp
@@ -71,6 +73,8 @@ create_target_directory_groups(citra_uwp)
 
 # The WinRT entry point must be C++/CX (/ZW) so the build emits the Windows Metadata file.
 # MSVC rejects /ZW with /std:c++20 and /permissive-, so this unit uses C++17 and /permissive.
+# Game Vault: a C++ throw that names this module itself (it may run loaded by a launcher, not as the .exe)
+set_source_files_properties(gv_top.cpp gv_module_throw.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 set_source_files_properties(sdl_main_winrt.cpp PROPERTIES
     COMPILE_OPTIONS "/ZW;/std:c++17;/EHsc;/permissive"
     SKIP_PRECOMPILE_HEADERS ON
