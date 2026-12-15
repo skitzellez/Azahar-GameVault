@@ -19,10 +19,12 @@
 
 #include "video_core/host_shaders/opengl_present_anaglyph_frag.h"
 #include "video_core/host_shaders/opengl_present_frag.h"
+#include <atomic>
 #include "video_core/host_shaders/opengl_present_interlaced_frag.h"
 #include "video_core/host_shaders/opengl_present_vert.h"
 
 namespace OpenGL {
+extern std::atomic<u64> g_gv_frames_made; // Game Vault (Xbox), defined below
 extern void (*g_gv_log)(const char*); // Game Vault (Xbox), defined below
 
 MICROPROFILE_DEFINE(OpenGL_RenderFrame, "OpenGL", "Render Frame", MP_RGB(128, 128, 64));
@@ -115,6 +117,7 @@ void RendererOpenGL::SwapBuffers() {
     if (present_to_screen) {
         const auto& main_layout = render_window.GetFramebufferLayout();
         RenderToMailbox(main_layout, render_window.mailbox, false);
+        g_gv_frames_made.fetch_add(1, std::memory_order_release); // Game Vault (Xbox): a new frame to show
     }
 
 #ifdef ANDROID
@@ -907,6 +910,8 @@ void RendererOpenGL::DrawBottomScreen(const Layout::FramebufferLayout& layout,
 
 // Game Vault (Xbox): set when TryPresent drew a frame, so the Xbox app swaps only then
 bool g_gv_frame_presented = false;
+// Game Vault (Xbox): frames the game has finished; the Xbox app shows a picture only when this moved
+std::atomic<u64> g_gv_frames_made{0};
 // Game Vault (Xbox): a log line callback set by the Xbox frontend
 void (*g_gv_log)(const char*) = nullptr;
 

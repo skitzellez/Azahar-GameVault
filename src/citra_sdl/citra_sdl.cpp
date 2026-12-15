@@ -519,11 +519,18 @@ int LaunchSdlFrontend(int argc, char** argv) {
     gv::Log("run: main loop");
     u64 gv_frames = 0;
     while (emu_window->IsOpen() && secondary_is_open()) {
+        static double s_gv_run_ms = 0, s_gv_show_ms = 0;
+        static u64 s_gv_loops = 0, s_gv_shown = 0;
+        const auto t0 = std::chrono::steady_clock::now();
         const auto result = system.RunLoop();
+        const auto t1 = std::chrono::steady_clock::now();
         if (gv::IsXboxApp()) {
             // Game Vault (Xbox): frames go to the TV from this (the window's) thread
-            emu_window->GvPresentOnMainThread();
+            s_gv_shown += emu_window->GvPresentOnMainThread() ? 1 : 0;
         }
+        s_gv_run_ms += std::chrono::duration<double, std::milli>(t1 - t0).count();
+        s_gv_show_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count();
+        s_gv_loops++;
         if (gv::IsXboxApp()) {
             // Game Vault (Xbox): speed line every 5 seconds
             static auto s_gv_next = std::chrono::steady_clock::now() + std::chrono::seconds(5);
@@ -533,7 +540,12 @@ int LaunchSdlFrontend(int argc, char** argv) {
                 gv::Log("speed: game " + std::to_string(static_cast<int>(stats.game_fps)) + " fps, system " +
                         std::to_string(static_cast<int>(stats.system_fps)) + " fps, " +
                         std::to_string(static_cast<int>(stats.emulation_speed * 100)) + "% (result " +
-                        std::to_string(static_cast<int>(result)) + ")");
+                        std::to_string(static_cast<int>(result)) + "), " + std::to_string(s_gv_loops) +
+                        " loops: game " + std::to_string(static_cast<int>(s_gv_run_ms)) + " ms, picture " +
+                        std::to_string(static_cast<int>(s_gv_show_ms)) + " ms, " + std::to_string(s_gv_shown) +
+                        " shown");
+                s_gv_run_ms = s_gv_show_ms = 0;
+                s_gv_loops = s_gv_shown = 0;
             }
         }
 

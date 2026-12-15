@@ -124,8 +124,13 @@ EmuWindow_SDL2_GL::EmuWindow_SDL2_GL(Core::System& system_, bool fullscreen, boo
             gv::Log("gl: the GL functions could not be loaded");
             exit(1);
         }
-        // Game Vault (Xbox): OpenGL's own messages about failed calls in the game's context, the first 40
-        if (GLAD_GL_VERSION_4_3) {
+        // Game Vault (Xbox): OpenGL's own messages about failed calls in the game's context, the first 40 - TEST
+        // only (gvtest_gldebug.txt): synchronous debug output stops Mesa's worker thread, every call waits
+        FILE* gldebug = fopen((gv::LocalDir() + "gvtest_gldebug.txt").c_str(), "r");
+        if (gldebug) {
+            fclose(gldebug);
+        }
+        if (gldebug && GLAD_GL_VERSION_4_3) {
             glEnable(GL_DEBUG_OUTPUT);
             glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
             glDebugMessageCallback(
@@ -254,6 +259,7 @@ void EmuWindow_SDL2_GL::DoneCurrent() {
 
 namespace OpenGL {
 extern bool g_gv_frame_presented; // renderer_opengl.cpp
+extern std::atomic<u64> g_gv_frames_made;
 extern void (*g_gv_log)(const char*);
 }
 
@@ -261,6 +267,14 @@ bool EmuWindow_SDL2_GL::GvPresentOnMainThread() {
     if (!gv::IsXboxApp()) {
         return false;
     }
+    // only when the game finished a new frame: re-showing the last one thousands of times a second took most of
+    // the time from the game (it ran at 70%)
+    static u64 shown_frame = 0;
+    const u64 made = OpenGL::g_gv_frames_made.load(std::memory_order_acquire);
+    if (made == shown_frame) {
+        return false;
+    }
+    shown_frame = made;
     void* game_context = gv::gl::GetCurrentContext();
     gv::gl::MakeCurrent(gv_hdc, window_context);
     static int presented = 0;

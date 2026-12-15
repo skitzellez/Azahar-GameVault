@@ -94,7 +94,15 @@ static int __cdecl GvXboxMain(int, char**) {
     static std::string s_game;
     s_game = GvLinkValue(link, "game");
     if (s_game.empty()) {
+        // Game Vault's link: cmd=azahar.exe "<path>" (the same cmd as its other emulators): the path is in quotes
         s_game = GvLinkValue(link, "cmd");
+        const size_t q1 = s_game.find('"');
+        const size_t q2 = q1 == std::string::npos ? std::string::npos : s_game.find('"', q1 + 1);
+        if (q2 != std::string::npos) {
+            s_game = s_game.substr(q1 + 1, q2 - q1 - 1);
+        } else if (s_game.rfind("azahar.exe ", 0) == 0) {
+            s_game = s_game.substr(11);
+        }
     }
     if (s_game.empty()) {
         // test hook: LocalState\Azahar\gvtest_game.txt holds a game path for a start from the tile
