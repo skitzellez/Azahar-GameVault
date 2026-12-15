@@ -5,6 +5,8 @@
 #include <iostream>
 
 #include "citra_cli/citra_cli.h"
+#include "audio_core/xaudio2_sink.h"
+#include "common/logging/backend.h"
 #include "common/detached_tasks.h"
 #include "common/scope_exit.h"
 
@@ -119,7 +121,30 @@ static int __cdecl GvXboxMain(int, char**) {
     }
     gv::Log("user folder: " + gv::LocalDir());
     gv::Log("game: " + (s_game.empty() ? std::string("(none)") : s_game));
-    FileUtil::SetUserPath(gv::LocalDir());
+    // the 3DS saves, save states and system files stay where Game Vault · Azahar 2126.x kept them (LocalState\sdmc,
+    // nand, states...), so a player's saves carry over; this app's own logs and test files stay in LocalState\Azahar
+    std::string user_dir = gv::LocalDir();
+    if (user_dir.size() > 7 && user_dir.compare(user_dir.size() - 7, 7, "Azahar\\") == 0) {
+        user_dir.resize(user_dir.size() - 7);
+    }
+    gv::Log("saves folder: " + user_dir);
+    AudioCore::g_gv_sound_log = [](const char* line) { gv::Log(line); };
+    {
+        // the log also goes to Game Vault's shared folder (games\logs\3DS (Azahar).log): Game Vault reads it to say why
+        // a game could not start, and its problem reports carry it. ...\Packages\<name>_<publisher>\LocalState\ ->
+        // ...\Publishers\<publisher>\games\logs
+        const size_t pk = user_dir.find("\\Packages\\");
+        const size_t us = pk == std::string::npos ? std::string::npos : user_dir.find('_', pk);
+        const size_t end = us == std::string::npos ? std::string::npos : user_dir.find('\\', us);
+        if (end != std::string::npos) {
+            const std::string logs = user_dir.substr(0, pk) + "\\Publishers\\" + user_dir.substr(us + 1, end - us - 1) +
+                                     "\\games\\logs";
+            FileUtil::CreateFullPath(logs + "\\");
+            Common::Log::SetMirrorFile(logs + "\\3DS (Azahar).log");
+            gv::Log("shared log: " + logs);
+        }
+    }
+    FileUtil::SetUserPath(user_dir);
     if (FILE* f = fopen((gv::LocalDir() + "gvtest_nopad.txt").c_str(), "r")) {
         fclose(f);
         _putenv("GV_NOPAD=1"); // TEST: no SDL controller code

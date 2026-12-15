@@ -20,6 +20,9 @@ enum class SinkType : u32 {
     Cubeb = 2,
     OpenAL = 3,
     SDL2 = 4,
+#ifdef _WIN32
+    XAudio2 = 6, // Game Vault (Xbox)
+#endif
 #ifdef HAVE_LIBRETRO
     LibRetro = 5,
 #endif
