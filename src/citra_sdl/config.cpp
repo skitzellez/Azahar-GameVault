@@ -8,7 +8,6 @@
 #include <type_traits>
 #include <INIReader.h>
 #include <SDL.h>
-#include <algorithm>
 #include <SDL.h>
 #include "citra_sdl/gv_xbox.h"
 #include "citra_sdl/config.h"
@@ -24,40 +23,6 @@
 SdlConfig::SdlConfig() {
     // TODO: Don't hardcode the path; let the frontend decide where to put the config files.
     sdl2_config_loc = FileUtil::GetUserPath(FileUtil::UserPath::ConfigDir) + "sdl2-config.ini";
-    if (gv::IsXboxApp() && !FileUtil::Exists(sdl2_config_loc)) {
-        // Game Vault · Azahar 2126.x kept its settings in config\config.ini, with Azahar's own section and setting
-        // names: the first start of this version takes the game settings from there (not the controls, which differ,
-        // nor the sound device)
-        std::string old;
-        if (FileUtil::ReadFileToString(true, FileUtil::GetUserPath(FileUtil::UserPath::ConfigDir) + "config.ini",
-                                       old) > 0) {
-            static const char* const kSections[] = {"[Core]", "[Renderer]", "[Layout]", "[Audio]", "[System]",
-                                                    "[Utility]"};
-            std::string out, line;
-            bool keep = false;
-            std::istringstream in(old);
-            while (std::getline(in, line)) {
-                if (!line.empty() && line.back() == '\r') {
-                    line.pop_back();
-                }
-                if (!line.empty() && line[0] == '[') {
-                    keep = std::find_if(std::begin(kSections), std::end(kSections),
-                                        [&](const char* sec) { return line == sec; }) != std::end(kSections);
-                } else if (line.find('\\') != std::string::npos || line.rfind("output_", 0) == 0 ||
-                           line.rfind("input_", 0) == 0) {
-                    continue; // "key\default" lines, sound devices
-                }
-                if (keep) {
-                    out += line + "\n";
-                }
-            }
-            if (!out.empty()) {
-                FileUtil::CreateFullPath(sdl2_config_loc);
-                FileUtil::WriteStringToFile(true, sdl2_config_loc, out);
-                gv::Log("settings: taken from Game Vault · Azahar 2126.x (config.ini)");
-            }
-        }
-    }
     sdl2_config = std::make_unique<INIReader>(sdl2_config_loc);
 
     Reload();
