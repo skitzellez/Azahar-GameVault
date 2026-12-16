@@ -429,6 +429,18 @@ int LaunchSdlFrontend(int argc, char** argv) {
 
     gv::Log("run: game load result " + std::to_string(static_cast<int>(load_result)) + " " +
             system.GetStatusDetails());
+    if (load_result != Core::System::ResultStatus::Success) {
+        // Game Vault reads this line from games\logs\3DS (Azahar).log to tell the player why the game did not start
+        const char* why =
+            load_result == Core::System::ResultStatus::ErrorLoader_ErrorEncrypted
+                ? "The title is encrypted. Azahar cannot boot encrypted dumps."
+            : load_result == Core::System::ResultStatus::ErrorSystemMode
+                ? "Could not determine the system mode."
+                : "Unsupported or unreadable file.";
+        LOG_CRITICAL(Frontend, "Boot failed for {}: {}", filepath, why);
+        gv::Log(std::string("Boot failed: ") + why);
+        Common::Log::Stop(); // written out before the app closes
+    }
     switch (load_result) {
     case Core::System::ResultStatus::ErrorGetLoader:
         LOG_CRITICAL(Frontend, "Failed to obtain loader for {}!", filepath);

@@ -119,6 +119,8 @@ static void GvPressHook() {
     }).detach();
 }
 
+static void GvRunState(const char* state); // below
+
 static int __cdecl GvXboxMain(int, char**) {
     // SDL audio devices hang in an Xbox app; the Xbox controller needs Windows.Gaming.Input (off unless asked)
     SDL_SetHint("SDL_AUDIO_DRIVER", "dummy");
@@ -216,6 +218,7 @@ static int __cdecl GvXboxMain(int, char**) {
     static char* s_argv[] = {a0, a1, s_game.data(), nullptr};
     const int ret = LaunchSdlFrontend(3, s_argv);
     gv::Log("exit code " + std::to_string(ret));
+    GvRunState("closed"); // here: the app ends inside SDL after this returns
     return ret;
 }
 #endif
@@ -248,6 +251,57 @@ static bool CheckAndReportSSE42() {
         return false;
     }
     return true;
+}
+#endif
+
+#ifdef _WIN32
+// Game Vault (Xbox) updates Azahar by itself: the launcher in the package (Game Vault's base, AzaharTop.dll beside it
+// or a newer signed one Game Vault downloaded) starts Azahar here and passes this table. Also how the last run
+// ended (LocalState\run_state.txt: running, closed or crashed), and "works" after 45 s (else the next start goes
+// back to the version before).
+struct AzaharBaseApi {
+    uint32_t size, version;
+    void (*log)(const wchar_t* line);
+    const char* (*av_version_info)();
+    const wchar_t* local_folder;
+    uint8_t* top_base;
+    uint64_t top_size;
+    const wchar_t* top_version;
+    const wchar_t* top_from;
+    void (*mark_good)();
+    void (*set_crash_filter)(long (*filter)(void* exception_pointers));
+};
+static const AzaharBaseApi* g_gv_base = nullptr;
+
+static void GvRunState(const char* state) {
+    if (!g_gv_base || !g_gv_base->local_folder) {
+        return;
+    }
+    const std::wstring path = std::wstring(g_gv_base->local_folder) + L"\\run_state.txt";
+    if (FILE* f = _wfopen(path.c_str(), L"wb")) {
+        fwrite(state, 1, strlen(state), f);
+        fclose(f);
+    }
+}
+
+extern "C" __declspec(dllexport) int AzaharTopMain(const AzaharBaseApi* api) {
+    g_gv_base = api;
+    if (api->version >= 2 && api->set_crash_filter) {
+        api->set_crash_filter([](void*) -> long {
+            GvRunState("crashed");
+            return 0; // EXCEPTION_CONTINUE_SEARCH
+        });
+    }
+    GvRunState("running");
+    if (api->version >= 2 && api->mark_good) {
+        std::thread([] {
+            std::this_thread::sleep_for(std::chrono::seconds(45));
+            g_gv_base->mark_good();
+        }).detach();
+    }
+    const int ret = gv::RunXboxApp(GvXboxMain);
+    GvRunState("closed");
+    return ret;
 }
 #endif
 

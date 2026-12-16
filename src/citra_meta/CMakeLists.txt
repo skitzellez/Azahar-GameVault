@@ -3,6 +3,11 @@ add_executable(citra_meta
     main.cpp
     precompiled_headers.h
 )
+if (WIN32)
+    # Game Vault (Xbox): C++ throw that works when the launcher loads Azahar from memory (self-updates)
+    target_sources(citra_meta PRIVATE gv_module_throw.cpp)
+    set_source_files_properties(gv_module_throw.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+endif()
 
 set_target_properties(citra_meta PROPERTIES OUTPUT_NAME "azahar")
 
