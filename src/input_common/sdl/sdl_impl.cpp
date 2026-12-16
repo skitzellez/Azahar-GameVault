@@ -1290,7 +1290,16 @@ void SDLState::GetSystemBatteryState(float& percentage, bool& charging) {
     charging = power_state != SDL_POWERSTATE_ON_BATTERY;
 }
 
+// Game Vault (Xbox): controller buttons held now (bit = SDL_GameControllerButton), from the events, for the frontend's
+// own combos (Menu + LB + RB = back to Game Vault)
+std::atomic<u32> g_gv_held_buttons{0};
+
 void GvHandleEvent(SDL_Event* event) {
+    if (event->type == SDL_CONTROLLERBUTTONDOWN && event->cbutton.button < 32) {
+        g_gv_held_buttons |= 1u << event->cbutton.button;
+    } else if (event->type == SDL_CONTROLLERBUTTONUP && event->cbutton.button < 32) {
+        g_gv_held_buttons &= ~(1u << event->cbutton.button);
+    }
     if (g_gv_state) {
         SDLEventWatcher(g_gv_state, event);
     }

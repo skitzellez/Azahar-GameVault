@@ -97,15 +97,17 @@ static void GvPressHook() {
                 const size_t end = text.find(',', at);
                 const std::string step = text.substr(at, end == std::string::npos ? std::string::npos : end - at);
                 at = end == std::string::npos ? text.size() : end + 1;
-                char name[16] = {};
+                char name[48] = {};
                 int ms = 0;
-                if (sscanf(step.c_str(), " %15s %d", name, &ms) != 2) {
+                if (sscanf(step.c_str(), " %47s %d", name, &ms) != 2) {
                     continue;
                 }
-                u32 mask = 0;
-                for (const auto& [n, bit] : kNames) {
-                    if (_stricmp(n, name) == 0) {
-                        mask |= 1u << bit;
+                u32 mask = 0; // "wait" holds nothing; "START+BACK" holds both
+                for (char* part = strtok(name, "+"); part; part = strtok(nullptr, "+")) {
+                    for (const auto& [n, bit] : kNames) {
+                        if (_stricmp(n, part) == 0) {
+                            mask |= 1u << bit;
+                        }
                     }
                 }
                 InputCommon::SDL::g_gv_fake_buttons = mask;

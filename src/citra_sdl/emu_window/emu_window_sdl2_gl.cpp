@@ -11,6 +11,10 @@
 #include <glad/glad.h>
 #include "citra_sdl/emu_window/emu_window_sdl2_gl.h"
 #include "citra_sdl/gv_xbox.h"
+#ifdef GV_MENU
+#include "citra_sdl/gv_menu.h"
+#endif
+#include "common/settings.h"
 #include "common/scm_rev.h"
 #include "common/settings.h"
 #include "core/core.h"
@@ -271,7 +275,12 @@ bool EmuWindow_SDL2_GL::GvPresentOnMainThread() {
     // the time from the game (it ran at 70%)
     static u64 shown_frame = 0;
     const u64 made = OpenGL::g_gv_frames_made.load(std::memory_order_acquire);
-    if (made == shown_frame) {
+#ifdef GV_MENU
+    const bool menu = gv::menu::IsOpen(); // the paused game's last picture again, with the menu over it
+#else
+    const bool menu = false;
+#endif
+    if (made == shown_frame && !menu) {
         return false;
     }
     shown_frame = made;
@@ -289,6 +298,21 @@ bool EmuWindow_SDL2_GL::GvPresentOnMainThread() {
         gv::gl::MakeCurrent(nullptr, game_context); // no new frame yet
         return false;
     }
+#ifdef GV_MENU
+    static bool menu_ready = false;
+    if (!menu_ready) {
+        menu_ready = true;
+        gv::menu::Init(); // with the window's context current
+    }
+    if (menu) {
+        const auto& layout = GetFramebufferLayout();
+        static const char* const kLayouts[] = {"Default", "Single Screen", "Large Screen", "Side by Side",
+                                                "Separate", "Hybrid", "Custom"};
+        const u32 l = static_cast<u32>(Settings::values.layout_option.GetValue());
+        gv::menu::Draw(static_cast<int>(layout.width), static_cast<int>(layout.height), l < 7 ? kLayouts[l] : "",
+                       Settings::values.swap_screen.GetValue());
+    }
+#endif
     gv::gl::SwapBuffers(gv_hdc);
     if (++presented == 1 || presented == 600) {
         gv::Log("present (main thread): " + std::to_string(presented) + " swaps, GL error " +

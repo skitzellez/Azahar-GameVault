@@ -53,8 +53,13 @@
 
 #undef _UNICODE
 #include <chrono>
+#include <SDL.h>
+#include <atomic>
 #include <getopt.h>
 #include "citra_sdl/gv_xbox.h"
+#ifdef GV_MENU
+#include "citra_sdl/gv_menu.h"
+#endif
 #ifndef _MSC_VER
 #include <unistd.h>
 #endif
@@ -174,6 +179,11 @@ static void OnStatusMessageReceived(const Network::StatusMessageEntry& msg) {
 }
 
 /// Application entry point
+namespace InputCommon::SDL {
+extern std::atomic<u32> g_gv_held_buttons; // sdl_impl.cpp
+extern std::atomic<u32> g_gv_fake_buttons;
+} // namespace InputCommon::SDL
+
 int LaunchSdlFrontend(int argc, char** argv) {
     Common::Log::Initialize();
     Common::Log::SetColorConsoleBackendEnabled(true);
@@ -521,9 +531,74 @@ int LaunchSdlFrontend(int argc, char** argv) {
     while (emu_window->IsOpen() && secondary_is_open()) {
         static double s_gv_run_ms = 0, s_gv_show_ms = 0;
         static u64 s_gv_loops = 0, s_gv_shown = 0;
+#ifdef GV_MENU
+        if (gv::IsXboxApp()) {
+            gv::menu::Input(InputCommon::SDL::g_gv_held_buttons.load() | InputCommon::SDL::g_gv_fake_buttons.load());
+            if (gv::menu::IsOpen()) {
+                // paused: the menu reads the controller and draws over the last picture; the game does not run
+                emu_window->PollEvents();
+                emu_window->GvPresentOnMainThread();
+                switch (gv::menu::TakeChoice()) {
+                case gv::menu::Choice::QuickSave:
+                    system.SendSignal(Core::System::Signal::Save, 0); // slot 0: Quick Save, as in 2126.x
+                    gv::Log("menu: quick save");
+                    break;
+                case gv::menu::Choice::QuickLoad:
+                    system.SendSignal(Core::System::Signal::Load, 0);
+                    gv::Log("menu: quick load");
+                    break;
+                case gv::menu::Choice::Quit:
+                    gv::Log("menu: Quit to Game Vault");
+                    emu_window->RequestClose();
+                    break;
+                case gv::menu::Choice::SwapScreens:
+                    Settings::values.swap_screen = !Settings::values.swap_screen.GetValue();
+                    system.ApplySettings();
+                    gv::Log("menu: swap screens");
+                    break;
+                case gv::menu::Choice::Layout: {
+                    using L = Settings::LayoutOption;
+                    const L order[] = {L::Default, L::SingleScreen, L::LargeScreen, L::SideScreen, L::HybridScreen};
+                    const L now = Settings::values.layout_option.GetValue();
+                    size_t i = 0;
+                    while (i < std::size(order) && order[i] != now) {
+                        i++;
+                    }
+                    Settings::values.layout_option = order[(i + 1) % std::size(order)];
+                    system.ApplySettings();
+                    gv::Log("menu: screen layout " + std::to_string(static_cast<int>(order[(i + 1) % std::size(order)])));
+                    break;
+                }
+                default:
+                    break;
+                }
+                SDL_Delay(16);
+                continue;
+            }
+        }
+#endif
         const auto t0 = std::chrono::steady_clock::now();
         const auto result = system.RunLoop();
         const auto t1 = std::chrono::steady_clock::now();
+        if (gv::IsXboxApp()) {
+            // Menu + LB + RB held 2 seconds: back to Game Vault (the same combo in every Game Vault emulator); the
+            // app closes and SDL opens Game Vault's launchOnExit link
+            static std::chrono::steady_clock::time_point s_gv_combo_since{};
+            constexpr u32 combo = (1u << SDL_CONTROLLER_BUTTON_START) | (1u << SDL_CONTROLLER_BUTTON_LEFTSHOULDER) |
+                                  (1u << SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+            const u32 held = InputCommon::SDL::g_gv_held_buttons.load() | InputCommon::SDL::g_gv_fake_buttons.load();
+            if ((held & combo) == combo) {
+                if (s_gv_combo_since == std::chrono::steady_clock::time_point{}) {
+                    s_gv_combo_since = t1;
+                } else if (t1 - s_gv_combo_since >= std::chrono::seconds(2)) {
+                    gv::Log("Game Vault: Menu + LB + RB held 2 s, back to Game Vault");
+                    emu_window->RequestClose();
+                    s_gv_combo_since = {};
+                }
+            } else {
+                s_gv_combo_since = {};
+            }
+        }
         if (gv::IsXboxApp()) {
             // Game Vault (Xbox): frames go to the TV from this (the window's) thread
             s_gv_shown += emu_window->GvPresentOnMainThread() ? 1 : 0;

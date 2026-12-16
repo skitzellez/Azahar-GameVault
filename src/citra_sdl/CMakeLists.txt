@@ -48,3 +48,25 @@ endif()
 if (CITRA_USE_PRECOMPILED_HEADERS)
     target_precompile_headers(citra_sdl PRIVATE precompiled_headers.h)
 endif()
+
+# Game Vault (Xbox): the pause menu, drawn with Dear ImGui (MIT, externals/gv-imgui) over the game picture
+if (WIN32 AND ENABLE_OPENGL)
+    set(GV_IMGUI ${PROJECT_SOURCE_DIR}/externals/gv-imgui)
+    target_sources(citra_sdl PRIVATE
+        gv_menu.cpp
+        gv_menu.h
+        ${GV_IMGUI}/imgui.cpp
+        ${GV_IMGUI}/imgui_draw.cpp
+        ${GV_IMGUI}/imgui_tables.cpp
+        ${GV_IMGUI}/imgui_widgets.cpp
+        ${GV_IMGUI}/imgui_impl_opengl3.cpp
+    )
+    target_include_directories(citra_sdl PRIVATE ${GV_IMGUI})
+    # ImGui's OpenGL code uses Azahar's GL loader (glad), loaded from our Mesa
+    set_source_files_properties(${GV_IMGUI}/imgui_impl_opengl3.cpp PROPERTIES
+        COMPILE_DEFINITIONS IMGUI_IMPL_OPENGL_LOADER_CUSTOM COMPILE_OPTIONS "/FIglad/glad.h"
+        SKIP_PRECOMPILE_HEADERS ON)
+    set_source_files_properties(gv_menu.cpp ${GV_IMGUI}/imgui.cpp ${GV_IMGUI}/imgui_draw.cpp
+        ${GV_IMGUI}/imgui_tables.cpp ${GV_IMGUI}/imgui_widgets.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    target_compile_definitions(citra_sdl PRIVATE GV_MENU)
+endif()
