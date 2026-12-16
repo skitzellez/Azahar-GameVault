@@ -1,3 +1,146 @@
+<p align="center">
+  <a href="https://github.com/skitzellez/xbox-game-vault"><img src="https://raw.githubusercontent.com/skitzellez/xbox-game-vault/main/GameVault/art/logo-banner.png" alt="Game Vault" width="640"></a>
+</p>
+
+<h1 align="center">Game Vault · Azahar (Nintendo 3DS)</h1>
+
+<p align="center">
+  <b>Nintendo 3DS games on Xbox Series X|S in Dev Mode.</b><br>
+  Azahar, built to work hand in hand with <a href="https://github.com/skitzellez/xbox-game-vault">Game Vault</a>: pick a 3DS game, it plays, and you are back in Game Vault when you quit.
+</p>
+
+<!-- gv-buttons:start -->
+<p align="center">
+  <a href="https://github.com/skitzellez/Azahar-GameVault/releases/latest"><img alt="DOWNLOAD Nintendo 3DS (Azahar)" src="https://img.shields.io/badge/DOWNLOAD-Nintendo%203DS%20(Azahar)-107C10?style=for-the-badge&logo=xbox&logoColor=white"></a>
+  &nbsp;
+  <a href="https://github.com/skitzellez/xbox-game-vault"><img alt="Get Game Vault" src="https://img.shields.io/badge/GET-Game%20Vault-107C10?style=for-the-badge&logo=xbox&logoColor=white"></a>
+  &nbsp;
+  <a href="https://discord.gg/RmhhWgguvw"><img alt="Join the Game Vault Discord" src="https://img.shields.io/badge/JOIN-Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
+  &nbsp;
+  <a href="https://www.patreon.com/Skitzelles"><img alt="Support on Patreon" src="https://img.shields.io/badge/SUPPORT-Patreon-F96854?style=for-the-badge&logo=patreon&logoColor=white"></a>
+</p>
+<!-- gv-buttons:end -->
+
+Azahar, the Nintendo 3DS emulator, built for [Game Vault](https://github.com/skitzellez/xbox-game-vault): pick a 3DS
+game in Game Vault and it starts here, then comes back to Game Vault when you quit. On the console it is listed as
+**Game Vault · Azahar** (Xbox Series X|S only).
+
+## How to use it
+
+1. Install it with the Game Vault setup on your PC (it does everything), press **RT** in Game Vault to add it with
+   your phone, or in Device Portal: **My games & apps → Add**, choose `AzaharForGameVault_<version>_x64.appx`, tick
+   the box for dependencies and add
+   [`Microsoft.VCLibs.x64.14.00.appx`](https://github.com/skitzellez/xbox-game-vault/releases/download/runtime-vclibs/Microsoft.VCLibs.x64.14.00.appx), then **Start**.
+2. Put your 3DS games on the games drive (or a network share Game Vault knows): decrypted `.3ds`, `.cci`, `.cxi` or
+   `.cia` files (a `.zip` or `.7z` with one inside works too).
+3. Pick a 3DS game in Game Vault and press **A**.
+
+## Controls
+
+| Button | What it does |
+|---|---|
+| **Menu + View** | Pause menu: Resume, Quick Save, Quick Load, Swap Screens, Screen Layout, Quit to Game Vault |
+| **Menu + LB + RB** (hold 2 s) | Back to Game Vault |
+| A, B, X, Y, D-pad, LB / RB, LT / RT | The 3DS buttons of the same name (LT / RT = ZL / ZR) |
+| Left stick / right stick | Circle Pad / C-Stick |
+| View / Menu | Select / Start |
+
+Your saves and quick saves stay on the console between versions. Game Vault updates this app by itself.
+
+**No games, keys or Nintendo files come with this app, and we never share, sell or link to them. Please don't ask.**
+
+<!-- gv-family:start -->
+## 🎮 The Game Vault family
+
+Game Vault is one launcher plus emulators built to work with it. **Install [Game Vault](https://github.com/skitzellez/xbox-game-vault) and it sets these up for you**; press **RT** in Game Vault to update them all.
+
+**Apps**
+
+| Project | What it is | Runs on |
+|---|---|---|
+| [Game Vault](https://github.com/skitzellez/xbox-game-vault) | The launcher: plug in a USB drive, pick a game, play. Sets up everything below by itself. | Xbox Series X&#124;S |
+| [Game Vault for Android](https://github.com/skitzellez/game-vault-android) | The same game library for phones, tablets and Android TV (beta). | Android |
+| [Game Vault for iPhone](https://github.com/skitzellez/game-vault-ios) | The Game Vault look on iPhone (early test). | iPhone |
+
+**Emulators built for Game Vault**
+
+| Project | What it is | Runs on |
+|---|---|---|
+| [xemu for Xbox Dev Mode](https://github.com/skitzellez/xemu-uwp) | Original Xbox | Xbox Series X&#124;S |
+| [Xenia for Game Vault](https://github.com/skitzellez/Xenia-GameVault) | Xbox 360 | Xbox Series X&#124;S |
+| [XBSX2 for Game Vault](https://github.com/skitzellez/XBSX2-GameVault) | PlayStation 2 | Xbox Series X&#124;S |
+| [Dolphin for Game Vault](https://github.com/skitzellez/Dolphin-GameVault) | GameCube and Wii | Xbox Series X&#124;S |
+| [**Game Vault · Wii U (Cemu)**](https://github.com/skitzellez/Cemu-GameVault) 📍 *you are here* | Wii U | Xbox Series X&#124;S |
+| [RPCS3 for Game Vault](https://github.com/skitzellez/RPCS3-GameVault) | PlayStation 3 | Xbox Series X&#124;S |
+| [Game Vault · PS Vita](https://github.com/skitzellez/Vita-GameVault) | PlayStation Vita (Vitox / Vita3K) | Xbox Series X&#124;S |
+| [Flycast for Game Vault](https://github.com/skitzellez/Flycast-GameVault) | Sega NAOMI, NAOMI 2 and Atomiswave arcade | Xbox Series X&#124;S |
+| [RetroArch for Game Vault](https://github.com/skitzellez/RetroArch-GameVault) | PlayStation, Dreamcast, arcade, classic consoles and computers (80+ systems) | Xbox Series X&#124;S, Android |
+| [PPSSPP for Game Vault](https://github.com/skitzellez/PPSSPP-GameVault) | PSP | Xbox Series X&#124;S |
+| [Game Vault · Ymir](https://github.com/skitzellez/Ymir-GameVault) | Sega Saturn | Xbox Series X&#124;S |
+| [Game Vault · Azahar](https://github.com/skitzellez/Azahar-GameVault) | Nintendo 3DS | Xbox Series X&#124;S |
+| [Game Vault · Ikemen GO](https://github.com/skitzellez/IkemenGO-GameVault) | MUGEN fighting games | Xbox Series X&#124;S |
+| [Game Vault · Visual Pinball](https://github.com/skitzellez/VPinball-GameVault) | Pinball tables | Xbox Series X&#124;S |
+| [Supermodel for Game Vault](https://github.com/skitzellez/Supermodel-GameVault) | Sega Model 3 arcade (inside RetroArch) | Xbox Series X&#124;S |
+| [Game Vault · Arcade](https://github.com/skitzellez/Arcade-GameVault) | Windows arcade games (early test) | Xbox Series X&#124;S |
+| [Game Vault · Flash](https://github.com/skitzellez/Flash-GameVault) | Flash games | Xbox Series X&#124;S |
+| [Game Vault · OpenBOR](https://github.com/skitzellez/OpenBOR-GameVault) | OpenBOR beat 'em up games | Xbox Series X&#124;S |
+| [Gambatte for Game Vault](https://github.com/skitzellez/Gambatte-GameVault) | Game Boy link cable in online rooms | Xbox Series X&#124;S, Android |
+| [X1 BOX for Game Vault](https://github.com/skitzellez/x1box-gamevault) | Original Xbox | Android |
+
+**Extras**
+
+| Project | What it is | Runs on |
+|---|---|---|
+| [gamevault.fyi](https://gamevault.fyi) | The Game Vault website | Any browser |
+| [Compatibility list](https://skitzellez.github.io/game-vault-compatibility/) | How games run, from real player reports | Any browser |
+| [Free games](https://github.com/skitzellez/game-vault-free-games) | Freeware and shareware for the FREE GAMES tab | Game Vault |
+| [Game Vault · Web](https://github.com/skitzellez/Web-GameVault) | Websites from the WEB menu, with the controller | Xbox Series X&#124;S |
+| [Game Vault · Java](https://github.com/skitzellez/Java-GameVault) | Old School RuneScape through RuneLite (beta) | Xbox Series X&#124;S |
+| [Fallout 1in2 for Xbox](https://github.com/skitzellez/Fallout1in2-Xbox) | The original Fallout, made for the controller | Xbox Series X&#124;S |
+| [Game Vault updates](https://github.com/skitzellez/game-vault-updates) | Update data Game Vault reads when it starts | Game Vault |
+
+**💬 Help, news and bug reports:** [gamevault.fyi](https://gamevault.fyi), the [Game Vault Discord](https://discord.gg/RmhhWgguvw) (or this repo's Issues).
+Please don't take problems with these builds to the original emulator teams: they don't make or support them.
+<!-- gv-family:end -->
+
+## ❤️ Support the project
+
+Game Vault and all of its emulator builds are free, and they always will be. No ads, no locked features,
+nothing behind a paywall.
+
+I build all of this with the help of an AI coding assistant (Claude), and that's what lets bug fixes and new features
+come out so fast. If you'd like to help keep it going, you can support the project on
+**[Patreon](https://www.patreon.com/Skitzelles)**. Every bit helps, and there's never any pressure.
+
+**You help just as much by:**
+- saying yes to **"Help make Game Vault better?"** in Game Vault. It sends crash reports, and that's how most fixes happen
+- reporting problems on the **[Discord](https://discord.gg/RmhhWgguvw)**
+- telling your friends and sharing your clips
+
+Thank you for playing. 💙
+
+## Credits
+
+- **Azahar**, the Nintendo 3DS emulator: the [Azahar team](https://github.com/azahar-emu/azahar) and everyone who
+  built Citra before it.
+- **Xbox builds of SDL3 and Mesa** (OpenGL on Direct3D 12): [XboxEmulationHub](https://github.com/XboxEmulationHub),
+  on top of the [SDL](https://github.com/libsdl-org) and [Mesa](https://gitlab.freedesktop.org/mesa/mesa) projects,
+  with [sdl2-compat](https://github.com/libsdl-org/sdl2-compat).
+- **Pause menu**: drawn with [Dear ImGui](https://github.com/ocornut/imgui) (MIT); text in Liberation Sans (OFL).
+- **This build**: the Xbox app around Azahar's SDL frontend (the Game Vault link, sound through XAudio2, the Xbox
+  controller, the pause menu, the way back to Game Vault, updates through Game Vault).
+
+Licence: GPLv2 or later, like Azahar (files in `externals` keep their own licences). The source of every release is
+this branch (`gamevault`); each release has its own `gv-<version>` tag.
+
+Please report problems with Game Vault · Azahar on the [Game Vault Discord](https://discord.gg/RmhhWgguvw), not to the
+Azahar team.
+
+---
+
+<details>
+<summary><b>Azahar</b> (the original project's README)</summary>
+
 ![Azahar Emulator](https://azahar-emu.org/resources/images/logo/azahar-name-and-logo.svg)
 
 ![Current Release](https://img.shields.io/github/v/release/azahar-emu/azahar?label=Current%20Release)
@@ -139,3 +282,5 @@ You can find these at https://github.com/azahar-emu/azahar/milestones.
 We have a community Discord server where you can chat about the project, keep up to date with the latest announcements, or coordinate emulator development.
 
 Join at https://discord.gg/4ZjMpAp3M6
+
+</details>
