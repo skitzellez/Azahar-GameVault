@@ -127,6 +127,12 @@ static std::string GetGUID(SDL_Joystick* joystick) {
 /// Creates a ParamPackage from an SDL_Event that can directly be used to create a ButtonDevice
 static Common::ParamPackage SDLEventToButtonParamPackage(SDLState& state, const SDL_Event& event);
 
+// Game Vault (Xbox): controller events are handled on the main thread (GvHandleEvent from the frontend's event
+// loop), not by an SDL event watch, which runs on the console's controller thread: with a controller in use, that
+// raced the start-up (heap corruption, most starts closed in the graphics setup)
+bool g_gv_events_on_main_thread = false;
+static void* g_gv_state = nullptr;
+
 static int SDLEventWatcher(void* userdata, SDL_Event* event) {
     SDLState* sdl_state = reinterpret_cast<SDLState*>(userdata);
     switch (event->type) {
@@ -473,6 +479,9 @@ void SDLState::CloseJoysticks() {
     joystick_vector->clear();
 }
 
+// Game Vault (Xbox) console tests: controller buttons held by the test hook (bit = SDL_GameControllerButton)
+std::atomic<u32> g_gv_fake_buttons{0};
+
 class SDLButton final : public Input::ButtonDevice {
 public:
     explicit SDLButton(std::shared_ptr<std::vector<std::shared_ptr<SDLJoystick>>> joysticks_,
@@ -480,6 +489,10 @@ public:
         : joysticks(joysticks_), button(button_), isController(isController_), port(port_) {}
 
     bool GetStatus() const override {
+        if (isController && button >= 0 && button < 32 &&
+            (g_gv_fake_buttons.load(std::memory_order_relaxed) >> button) & 1) {
+            return true;
+        }
         if (port >= 0 && joysticks && static_cast<int>(joysticks->size()) > port &&
             joysticks->at(port)) {
             return joysticks->at(port)->GetButton(button, isController);
@@ -828,7 +841,11 @@ SDLState::SDLState() {
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE, "1");
 #endif
 
-    SDL_AddEventWatch(&SDLEventWatcher, this);
+    if (g_gv_events_on_main_thread) {
+        g_gv_state = this;
+    } else {
+        SDL_AddEventWatch(&SDLEventWatcher, this);
+    }
 
     initialized = true;
     if (start_thread) {
@@ -855,7 +872,11 @@ SDLState::~SDLState() {
     UnregisterFactory<MotionDevice>("sdl");
     UnregisterFactory<TouchDevice>("sdl");
     CloseJoysticks();
-    SDL_DelEventWatch(&SDLEventWatcher, this);
+    if (g_gv_state == this) {
+        g_gv_state = nullptr;
+    } else {
+        SDL_DelEventWatch(&SDLEventWatcher, this);
+    }
 
     initialized = false;
     if (start_thread) {
@@ -1267,6 +1288,12 @@ void SDLState::GetSystemBatteryState(float& percentage, bool& charging) {
     }
 
     charging = power_state != SDL_POWERSTATE_ON_BATTERY;
+}
+
+void GvHandleEvent(SDL_Event* event) {
+    if (g_gv_state) {
+        SDLEventWatcher(g_gv_state, event);
+    }
 }
 
 } // namespace SDL

@@ -8,6 +8,8 @@
 #include <type_traits>
 #include <INIReader.h>
 #include <SDL.h>
+#include <SDL.h>
+#include "citra_sdl/gv_xbox.h"
 #include "citra_sdl/config.h"
 #include "citra_sdl/default_ini.h"
 #include "common/file_util.h"
@@ -94,11 +96,47 @@ void SdlConfig::ReadSetting(const std::string& group, Settings::Setting<Type, ra
     }
 }
 
+// Game Vault (Xbox): the Xbox controller by default (the same layout as Game Vault · Azahar 2126.x: A = A, B = B,
+// X = X, Y = Y; LT / RT = ZL / ZR; View = Select; left stick = Circle Pad, right stick = C-Stick); any controller
+static std::string GvPadButton(int i) {
+    const std::string pad = "engine:sdl,api:controller,maptype:all,port:0";
+    switch (i) {
+    case Settings::NativeButton::A: return pad + ",button:" + std::to_string(SDL_CONTROLLER_BUTTON_A);
+    case Settings::NativeButton::B: return pad + ",button:" + std::to_string(SDL_CONTROLLER_BUTTON_B);
+    case Settings::NativeButton::X: return pad + ",button:" + std::to_string(SDL_CONTROLLER_BUTTON_X);
+    case Settings::NativeButton::Y: return pad + ",button:" + std::to_string(SDL_CONTROLLER_BUTTON_Y);
+    case Settings::NativeButton::Up: return pad + ",button:" + std::to_string(SDL_CONTROLLER_BUTTON_DPAD_UP);
+    case Settings::NativeButton::Down: return pad + ",button:" + std::to_string(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+    case Settings::NativeButton::Left: return pad + ",button:" + std::to_string(SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+    case Settings::NativeButton::Right: return pad + ",button:" + std::to_string(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+    case Settings::NativeButton::L: return pad + ",button:" + std::to_string(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+    case Settings::NativeButton::R: return pad + ",button:" + std::to_string(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+    case Settings::NativeButton::Start: return pad + ",button:" + std::to_string(SDL_CONTROLLER_BUTTON_START);
+    case Settings::NativeButton::Select: return pad + ",button:" + std::to_string(SDL_CONTROLLER_BUTTON_BACK);
+    case Settings::NativeButton::ZL:
+        return pad + ",axis:" + std::to_string(SDL_CONTROLLER_AXIS_TRIGGERLEFT) + ",threshold:0.5,direction:+";
+    case Settings::NativeButton::ZR:
+        return pad + ",axis:" + std::to_string(SDL_CONTROLLER_AXIS_TRIGGERRIGHT) + ",threshold:0.5,direction:+";
+    default: return "";
+    }
+}
+
+static std::string GvPadAnalog(int i) {
+    const std::string pad = "engine:sdl,api:controller,maptype:all,port:0,deadzone:0.15";
+    if (i == Settings::NativeAnalog::CirclePad) {
+        return pad + ",axis_x:" + std::to_string(SDL_CONTROLLER_AXIS_LEFTX) +
+               ",axis_y:" + std::to_string(SDL_CONTROLLER_AXIS_LEFTY);
+    }
+    return pad + ",axis_x:" + std::to_string(SDL_CONTROLLER_AXIS_RIGHTX) +
+           ",axis_y:" + std::to_string(SDL_CONTROLLER_AXIS_RIGHTY);
+}
+
 void SdlConfig::ReadValues() {
     // Controls
     // TODO: add multiple input profile support
     for (int i = 0; i < Settings::NativeButton::NumButtons; ++i) {
-        std::string default_param = InputCommon::GenerateKeyboardParam(default_buttons[i]);
+        std::string default_param = gv::IsXboxApp() ? GvPadButton(i)
+                                                    : InputCommon::GenerateKeyboardParam(default_buttons[i]);
         Settings::values.current_input_profile.buttons[i] =
             sdl2_config->GetString("Controls", Settings::NativeButton::mapping[i], default_param);
         if (Settings::values.current_input_profile.buttons[i].empty())
@@ -106,9 +144,11 @@ void SdlConfig::ReadValues() {
     }
 
     for (int i = 0; i < Settings::NativeAnalog::NumAnalogs; ++i) {
-        std::string default_param = InputCommon::GenerateAnalogParamFromKeys(
-            default_analogs[i][0], default_analogs[i][1], default_analogs[i][2],
-            default_analogs[i][3], default_analogs[i][4], 0.5f);
+        std::string default_param =
+            gv::IsXboxApp() ? GvPadAnalog(i)
+                            : InputCommon::GenerateAnalogParamFromKeys(
+                                  default_analogs[i][0], default_analogs[i][1], default_analogs[i][2],
+                                  default_analogs[i][3], default_analogs[i][4], 0.5f);
         Settings::values.current_input_profile.analogs[i] =
             sdl2_config->GetString("Controls", Settings::NativeAnalog::mapping[i], default_param);
         if (Settings::values.current_input_profile.analogs[i].empty())

@@ -3,6 +3,10 @@
 // Refer to the misc/licenses/gplv2.txt file included.
 
 #include <iostream>
+#include <cstdio>
+#include <chrono>
+#include <atomic>
+#include <thread>
 
 #include "citra_cli/citra_cli.h"
 #include "audio_core/xaudio2_sink.h"
@@ -61,6 +65,56 @@ static std::string GvLinkValue(const std::string& link, const char* key) {
     q += 1 + k.size();
     const size_t end = link.find('&', q);
     return GvUrlDecode(link.substr(q, end == std::string::npos ? std::string::npos : end - q));
+}
+
+namespace InputCommon::SDL {
+extern std::atomic<u32> g_gv_fake_buttons; // sdl_impl.cpp
+}
+
+// Console test hook: LocalState\Azahar\gvtest_press.txt = steps like "wait 3000, A 200, START 200" (button name,
+// held for ms). Read and removed every half second, so a test PC can press buttons with no one at the controller.
+static void GvPressHook() {
+    // the path is found here, on the main thread: asking SDL from another thread while it makes the window made
+    // most starts stop in the graphics setup
+    static const std::string file = gv::LocalDir() + "gvtest_press.txt";
+    std::thread([] {
+        static const std::pair<const char*, int> kNames[] = {
+            {"A", 0}, {"B", 1}, {"X", 2}, {"Y", 3}, {"BACK", 4}, {"GUIDE", 5}, {"START", 6}, {"LS", 7}, {"RS", 8},
+            {"LB", 9}, {"RB", 10}, {"UP", 11}, {"DOWN", 12}, {"LEFT", 13}, {"RIGHT", 14}};
+        while (true) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            FILE* f = fopen(file.c_str(), "r");
+            if (!f) {
+                continue;
+            }
+            std::string text(4096, 0);
+            text.resize(fread(text.data(), 1, text.size(), f));
+            fclose(f);
+            std::remove(file.c_str());
+            gv::Log("test: presses " + text);
+            size_t at = 0;
+            while (at < text.size()) {
+                const size_t end = text.find(',', at);
+                const std::string step = text.substr(at, end == std::string::npos ? std::string::npos : end - at);
+                at = end == std::string::npos ? text.size() : end + 1;
+                char name[16] = {};
+                int ms = 0;
+                if (sscanf(step.c_str(), " %15s %d", name, &ms) != 2) {
+                    continue;
+                }
+                u32 mask = 0;
+                for (const auto& [n, bit] : kNames) {
+                    if (_stricmp(n, name) == 0) {
+                        mask |= 1u << bit;
+                    }
+                }
+                InputCommon::SDL::g_gv_fake_buttons = mask;
+                std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+                InputCommon::SDL::g_gv_fake_buttons = 0;
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
+        }
+    }).detach();
 }
 
 static int __cdecl GvXboxMain(int, char**) {
@@ -129,6 +183,7 @@ static int __cdecl GvXboxMain(int, char**) {
     }
     gv::Log("saves folder: " + user_dir);
     AudioCore::g_gv_sound_log = [](const char* line) { gv::Log(line); };
+    GvPressHook();
     {
         // the log also goes to Game Vault's shared folder (games\logs\3DS (Azahar).log): Game Vault reads it to say why
         // a game could not start, and its problem reports carry it. ...\Packages\<name>_<publisher>\LocalState\ ->

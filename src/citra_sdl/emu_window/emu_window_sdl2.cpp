@@ -17,6 +17,11 @@
 #include "input_common/motion_emu.h"
 #include "network/network.h"
 
+namespace InputCommon::SDL {
+extern bool g_gv_events_on_main_thread; // sdl_impl.cpp
+void GvHandleEvent(SDL_Event* event);
+} // namespace InputCommon::SDL
+
 void EmuWindow_SDL2::OnMouseMotion(s32 x, s32 y) {
     TouchMoved((unsigned)std::max(x, 0), (unsigned)std::max(y, 0));
     InputCommon::GetMotionEmu()->Tilt(x, y);
@@ -133,6 +138,9 @@ void EmuWindow_SDL2::InitializeSDL2() {
         exit(1);
     }
 
+    if (gv::IsXboxApp()) {
+        InputCommon::SDL::g_gv_events_on_main_thread = true;
+    }
     InputCommon::Init();
     Network::Init();
 
@@ -182,6 +190,9 @@ void EmuWindow_SDL2::PollEvents() {
 
     // SDL_PollEvent returns 0 when there are no more events in the event queue
     while (SDL_PollEvent(&event)) {
+        if (gv::IsXboxApp()) {
+            InputCommon::SDL::GvHandleEvent(&event); // controller events, on this (the main) thread
+        }
         if (GetEventWindowId(event) != render_window_id) {
             other_window_events.push_back(event);
             continue;
