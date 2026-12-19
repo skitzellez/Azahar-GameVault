@@ -306,11 +306,7 @@ bool EmuWindow_SDL2_GL::GvPresentOnMainThread() {
     }
     if (menu) {
         const auto& layout = GetFramebufferLayout();
-        static const char* const kLayouts[] = {"Default", "Single Screen", "Large Screen", "Side by Side",
-                                                "Separate", "Hybrid", "Custom"};
-        const u32 l = static_cast<u32>(Settings::values.layout_option.GetValue());
-        gv::menu::Draw(static_cast<int>(layout.width), static_cast<int>(layout.height), l < 7 ? kLayouts[l] : "",
-                       Settings::values.swap_screen.GetValue());
+        gv::menu::Draw(static_cast<int>(layout.width), static_cast<int>(layout.height));
     }
 #endif
     gv::gl::SwapBuffers(gv_hdc);
@@ -322,7 +318,8 @@ bool EmuWindow_SDL2_GL::GvPresentOnMainThread() {
     return true;
 }
 
-void EmuWindow_SDL2_GL::GvShowLoading(float done) {
+template <typename F>
+void EmuWindow_SDL2_GL::GvShow(F&& draw) {
 #ifdef GV_MENU
     if (!gv::IsXboxApp()) {
         return;
@@ -335,9 +332,25 @@ void EmuWindow_SDL2_GL::GvShowLoading(float done) {
     glDisable(GL_SCISSOR_TEST);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
-    gv::menu::DrawLoading(static_cast<int>(layout.width), static_cast<int>(layout.height), done);
+    draw(static_cast<int>(layout.width), static_cast<int>(layout.height));
     gv::gl::SwapBuffers(gv_hdc);
     gv::gl::MakeCurrent(nullptr, game_context);
+#endif
+}
+
+void EmuWindow_SDL2_GL::GvShowLoading(float done, const char* title, const char* text) {
+#ifdef GV_MENU
+    GvShow([&](int width, int height) {
+        gv::menu::DrawLoading(width, height, done, title ? title : "Preparing Game",
+                              text ? text : "Getting the graphics ready so the game pauses less while you play.",
+                              title == nullptr);
+    });
+#endif
+}
+
+void EmuWindow_SDL2_GL::GvShowMenu() {
+#ifdef GV_MENU
+    GvShow([](int width, int height) { gv::menu::Draw(width, height); });
 #endif
 }
 

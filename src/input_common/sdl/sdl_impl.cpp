@@ -481,6 +481,8 @@ void SDLState::CloseJoysticks() {
 
 // Game Vault (Xbox) console tests: controller buttons held by the test hook (bit = SDL_GameControllerButton)
 std::atomic<u32> g_gv_fake_buttons{0};
+// the menu was just closed: the game sees no button until they are all let go (else Menu + View also paused the game)
+std::atomic<bool> g_gv_wait_release{false};
 
 class SDLButton final : public Input::ButtonDevice {
 public:
@@ -489,6 +491,9 @@ public:
         : joysticks(joysticks_), button(button_), isController(isController_), port(port_) {}
 
     bool GetStatus() const override {
+        if (g_gv_wait_release.load(std::memory_order_relaxed)) {
+            return false;
+        }
         if (isController && button >= 0 && button < 32 &&
             (g_gv_fake_buttons.load(std::memory_order_relaxed) >> button) & 1) {
             return true;

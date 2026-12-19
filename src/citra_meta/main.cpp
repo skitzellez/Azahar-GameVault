@@ -67,6 +67,23 @@ static std::string GvLinkValue(const std::string& link, const char* key) {
     return GvUrlDecode(link.substr(q, end == std::string::npos ? std::string::npos : end - q));
 }
 
+// The game in Game Vault's link; also used by the start screen when Game Vault starts a game while the app is open
+std::string GvGameFromLink(const std::string& link) {
+    std::string game = GvLinkValue(link, "game");
+    if (game.empty()) {
+        // Game Vault's link: cmd=azahar.exe "<path>" (the same cmd as its other emulators): the path is in quotes
+        game = GvLinkValue(link, "cmd");
+        const size_t q1 = game.find('"');
+        const size_t q2 = q1 == std::string::npos ? std::string::npos : game.find('"', q1 + 1);
+        if (q2 != std::string::npos) {
+            game = game.substr(q1 + 1, q2 - q1 - 1);
+        } else if (game.rfind("azahar.exe ", 0) == 0) {
+            game = game.substr(11);
+        }
+    }
+    return game;
+}
+
 namespace InputCommon::SDL {
 extern std::atomic<u32> g_gv_fake_buttons; // sdl_impl.cpp
 }
@@ -152,18 +169,7 @@ static int __cdecl GvXboxMain(int, char**) {
     gv::LogReset();
     gv::Log("Azahar for Game Vault, link: " + link);
     static std::string s_game;
-    s_game = GvLinkValue(link, "game");
-    if (s_game.empty()) {
-        // Game Vault's link: cmd=azahar.exe "<path>" (the same cmd as its other emulators): the path is in quotes
-        s_game = GvLinkValue(link, "cmd");
-        const size_t q1 = s_game.find('"');
-        const size_t q2 = q1 == std::string::npos ? std::string::npos : s_game.find('"', q1 + 1);
-        if (q2 != std::string::npos) {
-            s_game = s_game.substr(q1 + 1, q2 - q1 - 1);
-        } else if (s_game.rfind("azahar.exe ", 0) == 0) {
-            s_game = s_game.substr(11);
-        }
-    }
+    s_game = GvGameFromLink(link);
     if (s_game.empty()) {
         // test hook: LocalState\Azahar\gvtest_game.txt holds a game path for a start from the tile
         if (FILE* f = fopen((gv::LocalDir() + "gvtest_game.txt").c_str(), "r")) {
@@ -210,13 +216,12 @@ static int __cdecl GvXboxMain(int, char**) {
         gv::Log("TEST: controller code off");
     }
     if (s_game.empty()) {
-        gv::Log("no game: started from the tile without one");
-        return 0;
+        gv::Log("no game: the start screen");
     }
     static char a0[] = "azahar";
     static char a1[] = "-f";
     static char* s_argv[] = {a0, a1, s_game.data(), nullptr};
-    const int ret = LaunchSdlFrontend(3, s_argv);
+    const int ret = LaunchSdlFrontend(s_game.empty() ? 2 : 3, s_argv);
     gv::Log("exit code " + std::to_string(ret));
     GvRunState("closed"); // here: the app ends inside SDL after this returns
     return ret;

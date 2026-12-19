@@ -2,6 +2,7 @@
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
 
+#include <algorithm>
 #include <iostream>
 #include <memory>
 #include <regex>
@@ -41,6 +42,7 @@
 #include "core/frontend/framebuffer_layout.h"
 #include "core/hle/service/am/am.h"
 #include "core/hle/service/cfg/cfg.h"
+#include "core/loader/loader.h"
 #include "core/movie.h"
 #include "input_common/main.h"
 #include "network/network.h"
@@ -58,6 +60,7 @@
 #include <atomic>
 #include <getopt.h>
 #include "citra_sdl/gv_xbox.h"
+#include "citra_sdl/gv_carry.h"
 #ifdef GV_MENU
 #include "citra_sdl/gv_menu.h"
 #endif
@@ -183,6 +186,7 @@ static void OnStatusMessageReceived(const Network::StatusMessageEntry& msg) {
 namespace InputCommon::SDL {
 extern std::atomic<u32> g_gv_held_buttons; // sdl_impl.cpp
 extern std::atomic<u32> g_gv_fake_buttons;
+extern std::atomic<bool> g_gv_wait_release;
 } // namespace InputCommon::SDL
 
 // Builds what the game used before, so it does not pause for it while playing: the shaders from Azahar's list, then
@@ -272,6 +276,95 @@ static void GvPrepareGame(EmuWindow_SDL2& window, Core::System& system, u64 prog
             " threads");
 #endif
 }
+
+#ifdef GV_MENU
+std::string GvGameFromLink(const std::string& link); // citra_meta/main.cpp
+
+// A change made in the menu, kept for the next start too
+static void GvChangeSetting(gv::menu::Choice choice, int step) {
+    const auto next = [step](int now, int count) { return (now + step + count) % count; };
+    auto& v = Settings::values;
+    switch (choice) {
+    case gv::menu::Choice::Resolution: {
+        constexpr int most = 4;
+        const int now = std::clamp(static_cast<int>(v.resolution_factor.GetValue()), 1, most);
+        v.resolution_factor = static_cast<u32>(next(now - 1, most) + 1);
+        gv::SaveSetting("Renderer", "resolution_factor", std::to_string(v.resolution_factor.GetValue()));
+        break;
+    }
+    case gv::menu::Choice::Filter: {
+        const int filter = next(static_cast<int>(v.texture_filter.GetValue()), 6);
+        v.texture_filter = static_cast<Settings::TextureFilter>(filter);
+        gv::SaveSetting("Renderer", "texture_filter", std::to_string(filter));
+        break;
+    }
+    case gv::menu::Choice::Textures:
+        v.custom_textures = !v.custom_textures.GetValue();
+        gv::SaveSetting("Utility", "custom_textures", v.custom_textures.GetValue() ? "1" : "0");
+        break;
+    case gv::menu::Choice::SwapScreens:
+        v.swap_screen = !v.swap_screen.GetValue();
+        gv::SaveSetting("Layout", "swap_screen", v.swap_screen.GetValue() ? "1" : "0");
+        break;
+    case gv::menu::Choice::Layout: {
+        using L = Settings::LayoutOption;
+        const L order[] = {L::Default, L::SingleScreen, L::LargeScreen, L::SideScreen, L::HybridScreen};
+        const int count = static_cast<int>(std::size(order));
+        const auto at = std::find(std::begin(order), std::end(order), v.layout_option.GetValue());
+        const int now = at == std::end(order) ? 0 : static_cast<int>(at - std::begin(order));
+        v.layout_option = order[next(now, count)];
+        gv::SaveSetting("Layout", "layout_option", std::to_string(static_cast<int>(v.layout_option.GetValue())));
+        break;
+    }
+    default:
+        return;
+    }
+    Core::System::GetInstance().ApplySettings();
+}
+
+// A menu page with no game running, until something other than a setting is chosen (None: the app closes, or
+// Game Vault started a game meanwhile: `link_game`)
+static gv::menu::Choice GvRunPage(EmuWindow_SDL2& window, gv::menu::Page page, std::string* link_game) {
+    const auto link = [] {
+        const char* uri = SDL_GetHint("SDL_WINRT_ACTIVATION_URI");
+        return std::string(uri ? uri : "");
+    };
+    const std::string first_link = link();
+    gv::menu::Open(page);
+    auto chosen = gv::menu::Choice::None;
+    while (window.IsOpen() && chosen == gv::menu::Choice::None) {
+        window.PollEvents();
+        gv::menu::Input(InputCommon::SDL::g_gv_held_buttons.load() | InputCommon::SDL::g_gv_fake_buttons.load());
+        window.GvShowMenu();
+        int step = 1;
+        const auto choice = gv::menu::TakeChoice(step);
+        switch (choice) {
+        case gv::menu::Choice::OpenGameVault:
+            // stays open behind Game Vault: the game picked there starts right here
+            gv::Log("start screen: Open Game Vault");
+            SDL_OpenURL("gamevault:");
+            break;
+        case gv::menu::Choice::OldSave:
+        case gv::menu::Choice::CurrentSave:
+            chosen = choice;
+            break;
+        default:
+            GvChangeSetting(choice, step);
+            break;
+        }
+        if (link_game && link() != first_link) {
+            *link_game = GvGameFromLink(link());
+            if (!link_game->empty()) {
+                gv::Log("start screen: Game Vault started " + *link_game);
+                break;
+            }
+        }
+        SDL_Delay(16);
+    }
+    gv::menu::Close();
+    return chosen;
+}
+#endif
 
 int LaunchSdlFrontend(int argc, char** argv) {
     Common::Log::Initialize();
@@ -444,7 +537,12 @@ int LaunchSdlFrontend(int argc, char** argv) {
     MicroProfileOnThreadCreate("EmuThread");
     SCOPE_EXIT({ MicroProfileShutdown(); });
 
-    if (filepath.empty()) {
+#ifdef GV_MENU
+    const bool gv_start_screen = gv::IsXboxApp(); // opened from its own tile: the start screen, below
+#else
+    const bool gv_start_screen = false;
+#endif
+    if (filepath.empty() && !gv_start_screen) {
         LOG_CRITICAL(Frontend, "Failed to load ROM: No ROM specified");
         return -1;
     }
@@ -517,6 +615,43 @@ int LaunchSdlFrontend(int argc, char** argv) {
     const auto secondary_window = use_secondary_window ? create_emu_window(false, true) : nullptr;
 
     const auto scope = emu_window->Acquire();
+#ifdef GV_MENU
+    if (gv::IsXboxApp()) {
+        const auto copying = [&] {
+            static auto next = std::chrono::steady_clock::now();
+            if (std::chrono::steady_clock::now() >= next) {
+                next = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
+                emu_window->PollEvents();
+                emu_window->GvShowLoading(-1.0f, "Moving Your Saves", "This happens once.");
+            }
+        };
+        gv::CarrySaves(copying);
+        if (filepath.empty()) {
+            gv::Log("run: start screen");
+            GvRunPage(*emu_window, gv::menu::Page::Start, &filepath);
+            if (filepath.empty()) {
+                Network::Shutdown();
+                InputCommon::Shutdown();
+                return 0;
+            }
+        }
+        u64 title_id = 0;
+        if (const auto loader = Loader::GetLoader(filepath)) {
+            loader->ReadProgramId(title_id);
+        }
+        std::string old_day, our_day;
+        if (gv::TwoSaves(title_id, old_day, our_day)) {
+            gv::menu::SetSaveDays(old_day, our_day);
+            const auto choice = GvRunPage(*emu_window, gv::menu::Page::Saves, nullptr);
+            if (choice != gv::menu::Choice::None) {
+                gv::ChooseSave(title_id, choice == gv::menu::Choice::OldSave, copying);
+            }
+        }
+        if (title_id) {
+            gv::menu::SetTexturesFolder(fmt::format("Packs go in load\\textures\\{:016X}", title_id));
+        }
+    }
+#endif
     gv::Log("run: loading the game");
 
     LOG_INFO(Frontend, "Azahar Version: {} | {}-{}", Common::g_build_fullname, Common::g_scm_branch,
@@ -639,12 +774,19 @@ int LaunchSdlFrontend(int argc, char** argv) {
         static u64 s_gv_loops = 0, s_gv_shown = 0;
 #ifdef GV_MENU
         if (gv::IsXboxApp()) {
-            gv::menu::Input(InputCommon::SDL::g_gv_held_buttons.load() | InputCommon::SDL::g_gv_fake_buttons.load());
+            const u32 held_now =
+                InputCommon::SDL::g_gv_held_buttons.load() | InputCommon::SDL::g_gv_fake_buttons.load();
+            gv::menu::Input(held_now);
+            if (!gv::menu::IsOpen() && held_now == 0) {
+                InputCommon::SDL::g_gv_wait_release = false;
+            }
             if (gv::menu::IsOpen()) {
+                InputCommon::SDL::g_gv_wait_release = true;
                 // paused: the menu reads the controller and draws over the last picture; the game does not run
                 emu_window->PollEvents();
                 emu_window->GvPresentOnMainThread();
-                switch (gv::menu::TakeChoice()) {
+                int step = 1;
+                switch (const auto choice = gv::menu::TakeChoice(step)) {
                 case gv::menu::Choice::QuickSave:
                     system.SendSignal(Core::System::Signal::Save, 0); // slot 0: Quick Save, as in 2126.x
                     gv::Log("menu: quick save");
@@ -657,25 +799,8 @@ int LaunchSdlFrontend(int argc, char** argv) {
                     gv::Log("menu: Quit to Game Vault");
                     emu_window->RequestClose();
                     break;
-                case gv::menu::Choice::SwapScreens:
-                    Settings::values.swap_screen = !Settings::values.swap_screen.GetValue();
-                    system.ApplySettings();
-                    gv::Log("menu: swap screens");
-                    break;
-                case gv::menu::Choice::Layout: {
-                    using L = Settings::LayoutOption;
-                    const L order[] = {L::Default, L::SingleScreen, L::LargeScreen, L::SideScreen, L::HybridScreen};
-                    const L now = Settings::values.layout_option.GetValue();
-                    size_t i = 0;
-                    while (i < std::size(order) && order[i] != now) {
-                        i++;
-                    }
-                    Settings::values.layout_option = order[(i + 1) % std::size(order)];
-                    system.ApplySettings();
-                    gv::Log("menu: screen layout " + std::to_string(static_cast<int>(order[(i + 1) % std::size(order)])));
-                    break;
-                }
                 default:
+                    GvChangeSetting(choice, step);
                     break;
                 }
                 SDL_Delay(16);

@@ -7,6 +7,8 @@ add_library(citra_sdl STATIC EXCLUDE_FROM_ALL
     emu_window/emu_window_sdl2.cpp
     gv_xbox.cpp
     gv_xbox.h
+    gv_carry.cpp
+    gv_carry.h
     emu_window/emu_window_sdl2.h
     citra_sdl.cpp
     precompiled_headers.h

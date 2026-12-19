@@ -39,14 +39,18 @@ game in Game Vault and it starts here, then comes back to Game Vault when you qu
 
 | Button | What it does |
 |---|---|
-| **Menu + View** | Pause menu: Resume, Quick Save, Quick Load, Swap Screens, Screen Layout, Quit to Game Vault |
+| **Menu + View** | Pause menu: Resume, Quick Save, Quick Load, Swap Screens, Screen Layout, Settings, Quit to Game Vault |
 | **B** on the Preparing Game screen | Skip it and start the game right away |
 | **Menu + LB + RB** (hold 2 s) | Back to Game Vault |
 | A, B, X, Y, D-pad, LB / RB, LT / RT | The 3DS buttons of the same name (LT / RT = ZL / ZR) |
 | Left stick / right stick | Circle Pad / C-Stick |
 | View / Menu | Select / Start |
 
-Your saves and quick saves stay on the console between versions. Game Vault updates this app by itself.
+**Settings** has Resolution (1x to 4x), Texture Filter and Custom Textures. You can also open them from the start screen
+you get when you open Azahar by itself.
+
+Your saves and quick saves stay on the console between versions. Please don't uninstall the app to
+update it: that can delete your saves. Game Vault updates this app by itself.
 
 **No games, keys or Nintendo files come with this app, and we never share, sell or link to them. Please don't ask.**
 

@@ -41,7 +41,9 @@ public:
     }
 
     /// Game Vault (Xbox): shows the Preparing Game screen (0 to 1); call from the window's thread
-    virtual void GvShowLoading(float) {}
+    virtual void GvShowLoading(float, const char* = nullptr, const char* = nullptr) {}
+    /// Game Vault (Xbox): the menu with no game running
+    virtual void GvShowMenu() {}
 
 protected:
     /// Gets the ID of the window an event originated from.

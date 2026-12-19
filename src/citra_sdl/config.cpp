@@ -10,6 +10,7 @@
 #include <SDL.h>
 #include <SDL.h>
 #include "citra_sdl/gv_xbox.h"
+#include "citra_sdl/gv_carry.h"
 #include "citra_sdl/config.h"
 #include "citra_sdl/default_ini.h"
 #include "common/file_util.h"
@@ -26,6 +27,11 @@ SdlConfig::SdlConfig() {
     sdl2_config = std::make_unique<INIReader>(sdl2_config_loc);
 
     Reload();
+    if (gv::IsXboxApp() && gv::CarrySettings()) {
+        // Game Vault (Xbox): the choices made in 2126.x, read in again
+        sdl2_config = std::make_unique<INIReader>(sdl2_config_loc);
+        Reload();
+    }
 }
 
 SdlConfig::~SdlConfig() = default;
@@ -182,6 +188,9 @@ void SdlConfig::ReadValues() {
     ReadSetting("Renderer", Settings::values.shaders_accurate_mul);
     ReadSetting("Renderer", Settings::values.use_shader_jit);
     ReadSetting("Renderer", Settings::values.resolution_factor);
+    if (gv::IsXboxApp() && sdl2_config->Get("Renderer", "resolution_factor", "").empty()) {
+        Settings::values.resolution_factor = 2; // Game Vault (Xbox): nothing chosen yet; 1x is blurry on a TV
+    }
     ReadSetting("Renderer", Settings::values.use_disk_shader_cache);
     ReadSetting("Renderer", Settings::values.frame_limit);
     ReadSetting("Renderer", Settings::values.use_vsync);

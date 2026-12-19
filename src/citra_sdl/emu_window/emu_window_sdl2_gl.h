@@ -25,10 +25,15 @@ public:
     void SaveContext() override;
     void RestoreContext() override;
     bool GvPresentOnMainThread() override;
-    void GvShowLoading(float done) override;
+    void GvShowLoading(float done, const char* title, const char* text) override;
+    void GvShowMenu() override;
 
 private:
     using SDL_GLContext = void*;
+
+    /// Game Vault (Xbox): `draw` over an empty picture, straight to the TV
+    template <typename F>
+    void GvShow(F&& draw);
 
     /// The OpenGL context associated with the window
     SDL_GLContext window_context;
