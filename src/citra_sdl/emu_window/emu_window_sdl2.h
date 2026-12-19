@@ -40,6 +40,9 @@ public:
         return false;
     }
 
+    /// Game Vault (Xbox): shows the Preparing Game screen (0 to 1); call from the window's thread
+    virtual void GvShowLoading(float) {}
+
 protected:
     /// Gets the ID of the window an event originated from.
     u32 GetEventWindowId(const SDL_Event& event) const;

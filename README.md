@@ -40,6 +40,7 @@ game in Game Vault and it starts here, then comes back to Game Vault when you qu
 | Button | What it does |
 |---|---|
 | **Menu + View** | Pause menu: Resume, Quick Save, Quick Load, Swap Screens, Screen Layout, Quit to Game Vault |
+| **B** on the Preparing Game screen | Skip it and start the game right away |
 | **Menu + LB + RB** (hold 2 s) | Back to Game Vault |
 | A, B, X, Y, D-pad, LB / RB, LT / RT | The 3DS buttons of the same name (LT / RT = ZL / ZR) |
 | Left stick / right stick | Circle Pad / C-Stick |

@@ -120,6 +120,11 @@ public:
     /// Get current game's title id as u64
     u64 GetProgramID() const;
 
+    /// The driver cannot hand out program binaries: shaders are always built from the list
+    bool IsRawOnly() const {
+        return raw_only;
+    }
+
 private:
     /// Loads the transferable cache. Returns empty on failure.
     std::optional<std::pair<ShaderDecompiledMap, ShaderDumpsMap>> LoadPrecompiledFile(
@@ -217,6 +222,10 @@ private:
     bool tried_to_load{};
 
     bool separable{};
+
+    // The driver has no program binary formats (Mesa on D3D12): only the list of shaders is kept, and they are
+    // built from it when the game loads. The precompiled file is neither read nor written.
+    bool raw_only{};
 
     u64 program_id{};
     std::string title_id;

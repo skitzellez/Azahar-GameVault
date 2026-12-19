@@ -187,4 +187,43 @@ Choice Draw(int width, int height, const std::string& layout_name, bool swapped)
     return c;
 }
 
+void DrawLoading(int width, int height, float done) {
+    if (!g_ready) {
+        return;
+    }
+    ImGuiIO& io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(static_cast<float>(width), static_cast<float>(height));
+    io.DeltaTime = 1.0f / 60.0f;
+    ImGui_ImplOpenGL3_NewFrame();
+    ImGui::NewFrame();
+    ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(8, 11, 17, 255));
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always,
+                            ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(900.0f, 0));
+    ImGui::Begin("##gvloading", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs);
+    ImGui::TextUnformatted("Preparing Game");
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
+    ImGui::SetWindowFontScale(0.6f);
+    ImGui::TextUnformatted("Getting the graphics ready so the game pauses less while you play.");
+    ImGui::Dummy(ImVec2(0, 8));
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float w = ImGui::GetContentRegionAvail().x, h = 18.0f;
+    done = done < 0 ? 0 : done > 1 ? 1 : done;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), IM_COL32(40, 48, 62, 255), h / 2);
+    if (w * done > h) {
+        dl->AddRectFilled(p, ImVec2(p.x + w * done, p.y + h), IM_COL32(16, 124, 16, 255), h / 2); // Xbox green
+    }
+    ImGui::Dummy(ImVec2(w, h + 8));
+    ImGui::TextUnformatted("B  Skip");
+    ImGui::SetWindowFontScale(1.0f);
+    ImGui::PopStyleColor();
+    ImGui::End();
+    ImGui::Render();
+    glViewport(0, 0, width, height);
+    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+}
+
 } // namespace gv::menu

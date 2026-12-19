@@ -18,6 +18,8 @@ bool IsOpen();
 Choice TakeChoice();
 /// Draws the menu over the picture (window's context current, before the swap); the choice made, if any
 Choice Draw(int width, int height, const std::string& layout_name, bool swapped);
+/// "Preparing Game" with a bar (0 to 1), over a plain background (window's context current, before the swap)
+void DrawLoading(int width, int height, float done);
 /// A short line under the menu's title, e.g. "Saved"
 void Notice(const std::string& text);
 

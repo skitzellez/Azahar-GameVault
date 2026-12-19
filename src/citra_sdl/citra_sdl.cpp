@@ -46,6 +46,7 @@
 #include "network/network.h"
 #include "video_core/gpu.h"
 #include "video_core/renderer_base.h"
+#include "video_core/renderer_opengl/gl_shader_manager.h"
 
 #ifdef __unix__
 #include "common/linux/gamemode.h"
@@ -184,14 +185,102 @@ extern std::atomic<u32> g_gv_held_buttons; // sdl_impl.cpp
 extern std::atomic<u32> g_gv_fake_buttons;
 } // namespace InputCommon::SDL
 
+// Builds what the game used before, so it does not pause for it while playing: the shaders from Azahar's list, then
+// (Xbox) the console's pipelines from our Mesa's list, behind a progress screen. B skips the rest.
+static void GvPrepareGame(EmuWindow_SDL2& window, Core::System& system, u64 program_id, std::atomic_bool& stop_run) {
+    using Clock = std::chrono::steady_clock;
+    const auto ms_since = [](Clock::time_point t) {
+        return std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t).count()) + " ms";
+    };
+    const auto skip = [] {
+        return ((InputCommon::SDL::g_gv_held_buttons.load() | InputCommon::SDL::g_gv_fake_buttons.load()) &
+                (1u << SDL_CONTROLLER_BUTTON_B)) != 0;
+    };
+    const bool xbox = gv::IsXboxApp();
+    auto start = Clock::now();
+    auto shown = start;
+    std::size_t built = 0;
+    system.GPU().Renderer().Rasterizer()->LoadDefaultDiskResources(
+        stop_run, [&](VideoCore::LoadCallbackStage stage, std::size_t value, std::size_t total, const std::string&) {
+            if (stage != VideoCore::LoadCallbackStage::Build) {
+                return;
+            }
+            built = value;
+            if (xbox && total && Clock::now() - shown > std::chrono::milliseconds(50)) {
+                shown = Clock::now();
+                window.GvShowLoading(0.15f * static_cast<float>(value) / static_cast<float>(total));
+            }
+        });
+    gv::Log("run: shaders built before the start: " + std::to_string(built) + " in " + ms_since(start));
+
+#ifdef _WIN32
+    if (!xbox || program_id == 0 || !Settings::values.use_disk_shader_cache) {
+        return;
+    }
+    using Prebuild = int (*)(const wchar_t*, int, int (*)(int, int, void*), void*);
+    const HMODULE mesa = GetModuleHandleW(L"libgallium_wgl.dll");
+    const auto prebuild = mesa ? reinterpret_cast<Prebuild>(::GetProcAddress(mesa, "gv_d3d12_prebuild")) : nullptr;
+    if (!prebuild) {
+        gv::Log("run: this Mesa has no pipeline list");
+        return;
+    }
+    const std::string dir = FileUtil::GetUserPath(FileUtil::UserPath::ShaderDir) + "opengl" DIR_SEP "pipelines";
+    FileUtil::CreateFullPath(dir + DIR_SEP);
+    // another version of the shader code makes other shaders: its list would only cost time
+    const std::string path =
+        fmt::format("{}" DIR_SEP "{:016X}-{:.8}.bin", dir, program_id, Common::g_shader_cache_version);
+    struct Progress {
+        std::atomic_int done{0}, total{0};
+        std::atomic_bool stop{false}, finished{false};
+    } progress;
+    int threads = 4; // the game is not running yet; one core stays free for this screen
+    if (FILE* f = fopen((gv::LocalDir() + "gvtest_threads.txt").c_str(), "r")) {
+        if (fscanf(f, "%d", &threads) != 1) { // TEST
+            threads = 4;
+        }
+        fclose(f);
+    }
+    start = Clock::now();
+    int made = 0;
+    std::thread worker([&] {
+        made = prebuild(
+            Common::UTF8ToUTF16W(path).c_str(), threads,
+            [](int done, int total, void* user) {
+                auto* p = static_cast<Progress*>(user);
+                p->done = done;
+                p->total = total;
+                return p->stop ? 0 : 1;
+            },
+            &progress);
+        progress.finished = true;
+    });
+    while (!progress.finished) {
+        window.PollEvents();
+        if (!progress.stop && (skip() || !window.IsOpen())) {
+            progress.stop = true;
+            gv::Log("run: Preparing Game skipped");
+        }
+        if (progress.total > 0) {
+            window.GvShowLoading(0.15f + 0.85f * static_cast<float>(progress.done) /
+                                             static_cast<float>(progress.total));
+        }
+        SDL_Delay(16);
+    }
+    worker.join();
+    gv::Log("run: pipelines built before the start: " + std::to_string(made) + " of " +
+            std::to_string(progress.total.load()) + " in " + ms_since(start) + ", " + std::to_string(threads) +
+            " threads");
+#endif
+}
+
 int LaunchSdlFrontend(int argc, char** argv) {
     Common::Log::Initialize();
     Common::Log::SetColorConsoleBackendEnabled(true);
     Common::Log::Start();
     SdlConfig config;
     if (gv::IsXboxApp()) {
-        // Game Vault (Xbox): OpenGL through our Mesa (D3D12) with hardware shaders; the shader disk cache stalls
-        // games there (the driver has no program binaries), so it stays off
+        // Game Vault (Xbox): OpenGL through our Mesa (D3D12) with hardware shaders. The driver has no program
+        // binaries, so the shader cache keeps only the list of a game's shaders and builds them before it starts
         Settings::values.graphics_api = Settings::GraphicsAPI::OpenGL;
         Settings::values.use_hw_shader = true;
         if (FILE* f = fopen((gv::LocalDir() + "gvtest_noshader.txt").c_str(), "r")) {
@@ -199,8 +288,18 @@ int LaunchSdlFrontend(int argc, char** argv) {
             Settings::values.use_hw_shader = false; // TEST
             gv::Log("settings: TEST hardware shaders off");
         }
-        Settings::values.use_disk_shader_cache = false;
-        gv::Log("settings: OpenGL, hardware shaders, no shader disk cache");
+        if (FILE* f = fopen((gv::LocalDir() + "gvtest_nomul.txt").c_str(), "r")) {
+            fclose(f);
+            Settings::values.shaders_accurate_mul = false; // TEST
+            gv::Log("settings: TEST accurate multiplication off");
+        }
+        Settings::values.use_disk_shader_cache = true;
+        if (FILE* f = fopen((gv::LocalDir() + "gvtest_nocache.txt").c_str(), "r")) {
+            fclose(f);
+            Settings::values.use_disk_shader_cache = false; // TEST
+        }
+        gv::Log(std::string("settings: OpenGL, hardware shaders, shader list ") +
+                (Settings::values.use_disk_shader_cache ? "on" : "off (test)"));
     }
     int option_index = 0;
     bool use_gdbstub = Settings::values.use_gdbstub.GetValue();
@@ -527,12 +626,7 @@ int LaunchSdlFrontend(int argc, char** argv) {
 
     gv::Log("run: present thread started, loading shaders");
     std::atomic_bool stop_run;
-    system.GPU().Renderer().Rasterizer()->LoadDefaultDiskResources(
-        stop_run, [](VideoCore::LoadCallbackStage stage, std::size_t value, std::size_t total,
-                     const std::string&) {
-            LOG_DEBUG(Frontend, "Loading stage {} progress {} {}", static_cast<u32>(stage), value,
-                      total);
-        });
+    GvPrepareGame(*emu_window, system, program_id, stop_run);
 
     const auto secondary_is_open = [&secondary_window] {
         // if the secondary window isn't created, it shouldn't affect the main loop
@@ -615,7 +709,16 @@ int LaunchSdlFrontend(int argc, char** argv) {
             // Game Vault (Xbox): frames go to the TV from this (the window's) thread
             s_gv_shown += emu_window->GvPresentOnMainThread() ? 1 : 0;
         }
-        s_gv_run_ms += std::chrono::duration<double, std::milli>(t1 - t0).count();
+        const double gv_loop_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+        s_gv_run_ms += gv_loop_ms;
+        // pauses the player can see, and the shaders built meanwhile
+        static u64 s_gv_pauses = 0;
+        static double s_gv_pause_ms = 0, s_gv_pause_max = 0;
+        if (gv_loop_ms > 50) {
+            s_gv_pauses++;
+            s_gv_pause_ms += gv_loop_ms;
+            s_gv_pause_max = std::max(s_gv_pause_max, gv_loop_ms);
+        }
         s_gv_show_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count();
         s_gv_loops++;
         if (gv::IsXboxApp()) {
@@ -630,7 +733,14 @@ int LaunchSdlFrontend(int argc, char** argv) {
                         std::to_string(static_cast<int>(result)) + "), " + std::to_string(s_gv_loops) +
                         " loops: game " + std::to_string(static_cast<int>(s_gv_run_ms)) + " ms, picture " +
                         std::to_string(static_cast<int>(s_gv_show_ms)) + " ms, " + std::to_string(s_gv_shown) +
-                        " shown");
+                        " shown; pauses over 50 ms: " + std::to_string(s_gv_pauses) + ", " +
+                        std::to_string(static_cast<int>(s_gv_pause_ms)) + " ms, longest " +
+                        std::to_string(static_cast<int>(s_gv_pause_max)) + " ms; new shaders " +
+                        std::to_string(OpenGL::g_gv_shader_stats.count) + " in " +
+                        std::to_string(static_cast<int>(OpenGL::g_gv_shader_stats.ms)) + " ms");
+                s_gv_pauses = 0;
+                s_gv_pause_ms = s_gv_pause_max = 0;
+                OpenGL::g_gv_shader_stats = {};
                 s_gv_run_ms = s_gv_show_ms = 0;
                 s_gv_loops = s_gv_shown = 0;
             }

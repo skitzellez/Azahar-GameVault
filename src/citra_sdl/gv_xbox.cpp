@@ -171,6 +171,13 @@ bool Load() {
     if (g_gl) {
         return true;
     }
+    // Mesa's measuring reports go to our folder; it only writes them when variant-log.txt is there (tests)
+    std::string mesa_dir = LocalDir();
+    while (!mesa_dir.empty() && mesa_dir.back() == '\\') {
+        mesa_dir.pop_back();
+    }
+    SetEnvironmentVariableA("MESA_SHADER_CACHE_DIR", mesa_dir.c_str());
+    _putenv_s("MESA_SHADER_CACHE_DIR", mesa_dir.c_str());
     // our Mesa from the package (LoadPackagedLibrary only looks in the package, never at Windows' opengl32)
     g_gl = LoadPackagedLibrary(L"opengl32.dll", 0);
     if (!g_gl) {

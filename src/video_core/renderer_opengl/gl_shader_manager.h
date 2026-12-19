@@ -32,6 +32,13 @@ enum UniformBindings {
 };
 
 /// A class that manage different shader stages and configures them with given config data.
+// Shaders built while the game runs (count and time), for the speed lines in the log
+struct GvShaderStats {
+    unsigned count = 0;
+    double ms = 0;
+};
+extern GvShaderStats g_gv_shader_stats;
+
 class ShaderProgramManager {
 public:
     ShaderProgramManager(Frontend::EmuWindow& emu_window, const Driver& driver, u64 title_id,

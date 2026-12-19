@@ -2,6 +2,7 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <chrono>
 #include <algorithm>
 #include <mutex>
 #include <set>
@@ -26,6 +27,16 @@ using namespace Pica::Shader::Generator;
 using Pica::Shader::FSConfig;
 
 namespace OpenGL {
+
+GvShaderStats g_gv_shader_stats;
+
+namespace {
+using GvClock = std::chrono::steady_clock;
+void GvCountShader(GvClock::time_point since) {
+    g_gv_shader_stats.count++;
+    g_gv_shader_stats.ms += std::chrono::duration<double, std::milli>(GvClock::now() - since).count();
+}
+} // namespace
 
 static u64 GetUniqueIdentifier(const Pica::RegsInternal& regs, const ProgramCode& code) {
     std::size_t hash = 0;
@@ -362,6 +373,7 @@ bool ShaderProgramManager::UseProgrammableVertexShader(const Pica::RegsInternal&
     PicaVSConfig config{regs, setup};
     ExtraVSConfig extra = impl->CalcExtraConfig(config, accurate_mul);
 
+    const auto gv_t0 = GvClock::now();
     auto [hash, handle, result] = impl->programmable_vertex_shaders.Get(config, extra, setup);
     if (handle == 0)
         return false;
@@ -370,6 +382,7 @@ bool ShaderProgramManager::UseProgrammableVertexShader(const Pica::RegsInternal&
 
     // Save VS to the disk cache if its a new shader
     if (result) {
+        GvCountShader(gv_t0);
         auto& disk_cache = impl->disk_cache;
         const auto& program_code = setup.GetProgramCode();
         const auto& swizzle_data = setup.GetSwizzleData();
@@ -409,11 +422,13 @@ void ShaderProgramManager::UseTrivialGeometryShader() {
 void ShaderProgramManager::UseFragmentShader(const Pica::RegsInternal& regs,
                                              const Pica::Shader::UserConfig& user) {
     const FSConfig fs_config{regs};
+    const auto gv_t0 = GvClock::now();
     auto [hash, handle, result] = impl->fragment_shaders.Get(fs_config, user, impl->profile);
     impl->current.fs = handle;
     impl->current.fs_hash = hash;
     // Save FS to the disk cache if its a new shader
     if (result) {
+        GvCountShader(gv_t0);
         auto& disk_cache = impl->disk_cache;
         u64 unique_identifier = GetUniqueIdentifier(regs, {});
         ShaderDiskCacheRaw raw{unique_identifier, ProgramType::FS, regs, {}};
@@ -682,7 +697,8 @@ void ShaderProgramManager::LoadDiskCache(const std::atomic_bool& stop_loading,
         }
     };
 
-    if (!strict_context_required) {
+    // Without program binaries (Mesa on D3D12) the shaders are built on this thread, in the game's own context
+    if (!strict_context_required && !disk_cache.IsRawOnly()) {
         const std::size_t num_workers{std::max(1U, std::thread::hardware_concurrency())};
         const std::size_t bucket_size{load_raws_size / num_workers};
         std::vector<std::unique_ptr<Frontend::GraphicsContext>> contexts(num_workers);

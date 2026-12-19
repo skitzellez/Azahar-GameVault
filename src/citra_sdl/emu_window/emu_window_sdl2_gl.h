@@ -25,6 +25,7 @@ public:
     void SaveContext() override;
     void RestoreContext() override;
     bool GvPresentOnMainThread() override;
+    void GvShowLoading(float done) override;
 
 private:
     using SDL_GLContext = void*;

@@ -108,7 +108,11 @@ bool ShaderDiskCacheRaw::Save(FileUtil::IOFile& file) const {
 ShaderDiskCache::ShaderDiskCache(u64 program_id, bool separable)
     : separable{separable}, program_id{program_id}, transferable_file(AppendTransferableFile()),
       // seperable shaders use the virtual precompile file, that already has a header.
-      precompiled_file(AppendPrecompiledFile(!separable)) {}
+      precompiled_file(AppendPrecompiledFile(!separable)) {
+    GLint num_formats{};
+    glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &num_formats);
+    raw_only = num_formats <= 0;
+}
 
 std::optional<std::vector<ShaderDiskCacheRaw>> ShaderDiskCache::LoadTransferable() {
     const bool has_title_id = GetProgramID() != 0;
@@ -158,6 +162,17 @@ std::optional<std::vector<ShaderDiskCacheRaw>> ShaderDiskCache::LoadTransferable
         case TransferableEntryKind::Raw: {
             ShaderDiskCacheRaw entry;
             if (!entry.Load(transferable_file)) {
+                if (raw_only && !raws.empty()) {
+                    // The app was closed while the last shader was being written: keep the complete ones
+                    LOG_WARNING(Render_OpenGL, "Shader list ends early, keeping {} entries",
+                                raws.size());
+                    InvalidateAll();
+                    transferable.clear();
+                    for (const auto& raw : raws) {
+                        SaveRaw(raw);
+                    }
+                    return {std::move(raws)};
+                }
                 LOG_ERROR(Render_OpenGL, "Failed to load transferable raw entry - removing");
                 InvalidateAll();
                 return std::nullopt;
@@ -180,7 +195,7 @@ std::optional<std::vector<ShaderDiskCacheRaw>> ShaderDiskCache::LoadTransferable
 
 std::pair<std::unordered_map<u64, ShaderDiskCacheDecompiled>, ShaderDumpsMap>
 ShaderDiskCache::LoadPrecompiled(bool compressed) {
-    if (!IsUsable())
+    if (!IsUsable() || raw_only)
         return {};
 
     if (precompiled_file.GetSize() == 0) {
@@ -380,7 +395,7 @@ void ShaderDiskCache::SaveRaw(const ShaderDiskCacheRaw& entry) {
 
 void ShaderDiskCache::SaveDecompiled(u64 unique_identifier, const std::string& code,
                                      bool sanitize_mul) {
-    if (!IsUsable())
+    if (!IsUsable() || raw_only)
         return;
 
     if (decompressed_precompiled_cache.empty()) {
@@ -395,7 +410,7 @@ void ShaderDiskCache::SaveDecompiled(u64 unique_identifier, const std::string& c
 }
 
 void ShaderDiskCache::SaveDump(u64 unique_identifier, GLuint program) {
-    if (!IsUsable())
+    if (!IsUsable() || raw_only)
         return;
 
     GLint binary_length{};
@@ -418,7 +433,7 @@ void ShaderDiskCache::SaveDump(u64 unique_identifier, GLuint program) {
 }
 
 void ShaderDiskCache::SaveDumpToFile(u64 unique_identifier, GLuint program, bool sanitize_mul) {
-    if (!IsUsable())
+    if (!IsUsable() || raw_only)
         return;
 
     GLint binary_length{};
@@ -524,6 +539,9 @@ void ShaderDiskCache::SavePrecompiledHeaderToVirtualPrecompiledCache() {
 }
 
 void ShaderDiskCache::SaveVirtualPrecompiledFile() {
+    if (raw_only)
+        return;
+
     decompressed_precompiled_cache_offset = 0;
     const auto compressed =
         Common::Compression::CompressDataZSTDDefault(decompressed_precompiled_cache);

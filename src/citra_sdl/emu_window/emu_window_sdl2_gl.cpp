@@ -322,6 +322,25 @@ bool EmuWindow_SDL2_GL::GvPresentOnMainThread() {
     return true;
 }
 
+void EmuWindow_SDL2_GL::GvShowLoading(float done) {
+#ifdef GV_MENU
+    if (!gv::IsXboxApp()) {
+        return;
+    }
+    void* game_context = gv::gl::GetCurrentContext();
+    gv::gl::MakeCurrent(gv_hdc, window_context);
+    gv::menu::Init();
+    const auto& layout = GetFramebufferLayout();
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    glDisable(GL_SCISSOR_TEST);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    gv::menu::DrawLoading(static_cast<int>(layout.width), static_cast<int>(layout.height), done);
+    gv::gl::SwapBuffers(gv_hdc);
+    gv::gl::MakeCurrent(nullptr, game_context);
+#endif
+}
+
 void EmuWindow_SDL2_GL::SaveContext() {
     if (gv::IsXboxApp()) {
         last_saved_context = gv::gl::GetCurrentContext();
