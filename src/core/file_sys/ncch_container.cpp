@@ -262,6 +262,17 @@ Loader::ResultStatus NCCHContainer::LoadHeader() {
 
     LOG_DEBUG(Service_FS, "NCCH type: {}", file->GetType().to_string());
 
+    if (!ncch_header.no_crypto && ncch_header.extended_header_size) {
+        // Game Vault: some decrypted copies kept the old "encrypted" mark. Their extended header is readable then: it
+        // names the same program as the first header. Such a file is read as what it is.
+        ExHeader_Header plain{};
+        if (file->ReadAtBytes(&plain, sizeof(plain), sizeof(NCCH_Header)) == sizeof(plain) &&
+            ncch_header.program_id != 0 && plain.arm11_system_local_caps.program_id == ncch_header.program_id) {
+            LOG_WARNING(Service_FS, "Marked as encrypted, but it is decrypted already: read as decrypted");
+            ncch_header.no_crypto.Assign(1);
+        }
+    }
+
     if (!ncch_header.no_crypto) {
         // Encrypted NCCH are not supported
         return Loader::ResultStatus::ErrorEncrypted;
